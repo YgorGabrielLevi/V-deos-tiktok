@@ -53,3 +53,10 @@ Referência: Shorts de "história com protagonista" (ex.: "1000 FPS… mas o PC 
   digital_clock(... countdown=True para contagem regressiva vermelha), big_panel(linhas).
 - Efeitos (`v3/fx.py`): lava_disc, heat_haze, speed_lines, debris, gauge, drops, rock_strip, fbm/colormap
   para criar cenários novos (oceano, cidade, laboratório, céu...) com textura e luz.
+
+## Efeitos sonoros automáticos (desde 29/11)
+`film_soundtrack(frame)` faz uma passada pelo filme e cria o som a partir do que aparece na tela:
+whoosh em cada corte · impacto grave em close do mascote (choque/nervoso) · vento enquanto houver
+`speed_lines` · ronco grave com `lava_disc` · tremor com `shake` · tique-taque + ding no `digital_clock` ·
+pling nos `counter` · tick nos `pop` · subida + batida no fim da abertura · ding no CTA. Para um som novo,
+chame `fx.mark("tipo", T)` na cena e trate o tipo em `_sound_core`.

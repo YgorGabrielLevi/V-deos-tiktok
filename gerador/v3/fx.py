@@ -7,6 +7,11 @@ from PIL import Image, ImageDraw, ImageFilter
 from lib2 import W, H, font, clamp, ease, ease_out, ease_out_back, lerp, paste_c, radial, HL
 from mascot import mascot
 
+# marcas sonoras: as funções abaixo registram o que aparece na tela e o engine.film_soundtrack
+# transforma em efeitos (vento, ronco, impacto, tique-taque...)
+SFX_MARKS = []
+def mark(kind, T): SFX_MARKS.append((kind, round(T, 2)))
+
 # ---------- ruído fractal (fbm) tileável ----------
 def fbm(h, w, octaves=5, seed=0, base=8):
     rng = np.random.default_rng(seed); out = np.zeros((h, w))
@@ -52,6 +57,7 @@ def scroll_paste(im, strip, x, off, alpha=1.0, edge_shade=None):
 # ---------- lava animada ----------
 _LAVA = {}
 def lava_disc(r, T, seed=3):
+    mark("rumble", T)
     key = (r, seed)
     if key not in _LAVA:
         s = 2 * r
@@ -81,6 +87,7 @@ def heat_haze(im, T, y0=0, y1=H, amp=6, k=0.035):
 
 # ---------- linhas de velocidade e detritos ----------
 def speed_lines(im, T, n=26, speed=1.0, x0=200, x1=880, col=(255, 255, 255), seed=5, up=True):
+    mark("wind", T)
     d = ImageDraw.Draw(im); rnd = random.Random(seed)
     for j in range(n):
         x = rnd.uniform(x0, x1); L = rnd.uniform(120, 420) * speed; v = rnd.uniform(1400, 2600) * speed
@@ -124,6 +131,8 @@ def mascot_pose(im, expr, x, y, size, T, rot=0.0, stretch=0.0, shake=0.0, alpha=
     """stretch>0 alonga na vertical (queda rápida), <0 achata (impacto); shake = tremor em px.
     Pisca sozinho a cada ~3 s (blink=None) e "respira" (leve sobe e desce de escala)."""
     if blink is None: blink = ((T + x * 0.0013) % 3.1) < 0.12 and expr not in ("feliz", "rindo")
+    if size >= 1000: mark("impact" if expr in ("choque", "nervoso") else "close", T)   # close no rosto
+    if shake > 0: mark("tremble", T)
     spr = mascot(expr, size, blink)
     if breathe and abs(stretch) < 0.01: stretch = 0.025 * math.sin(T * 3.2 + x * 0.01)
     sx, sy = 1 - 0.35 * stretch, 1 + 0.45 * stretch

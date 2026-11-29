@@ -5,6 +5,7 @@ from PIL import Image, ImageDraw, ImageFilter
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mascot import mascot
+import fx as _fx
 
 A = json.load(open("align.json"))
 WORDS = A["words"]; SC = A["scenes"]; DUR = A["dur"]
@@ -236,7 +237,7 @@ def soundtrack(frame, narr="narr.mp3", out="final_audio.m4a"):
     for i in range(len(SC)): frame(i, scene_end(i) - 0.05)   # passada seca: coleta eventos
     return _sound_core(narr, out)
 
-def _sound_core(narr="narr.mp3", out="final_audio.m4a", cuts=None, cta=None):
+def _sound_core(narr="narr.mp3", out="final_audio.m4a", cuts=None, cta=None, marks=(), hook_end=None):
     import subprocess
     cuts = SC[1:] if cuts is None else cuts
     cta = wt(len(SC) - 1, "quer") if cta is None else cta
@@ -275,6 +276,53 @@ def _sound_core(narr="narr.mp3", out="final_audio.m4a", cuts=None, cta=None):
         if k == "pling": add(pling, at, 0.16)
         elif k == "tick" and at - last > 0.25: add(tick, at, 0.08); last = at
     add(pling, cta, 0.2)
+    # ---- efeitos ligados ao que aparece na tela (marcas do fx/scenery) ----
+    spans = {}
+    for k, at in sorted(marks, key=lambda m: (m[0], m[1])):
+        sp = spans.setdefault(k, [])
+        if sp and at - sp[-1][1] <= 0.6: sp[-1][1] = at
+        else: sp.append([at, at])
+    def env(L, a=0.15, r=0.25):
+        x = np.ones(L); na, nr = min(L, int(a * SR)), min(L, int(r * SR))
+        if na: x[:na] = np.linspace(0, 1, na)
+        if nr: x[-nr:] = np.linspace(1, 0, nr)
+        return x
+    def lowpass(x, k): return np.convolve(x, np.ones(k) / k, "same")
+    for a0, a1 in spans.get("impact", []) + spans.get("close", []):
+        Lb = int(0.9 * SR); tb = np.arange(Lb) / SR
+        boom = np.sin(2 * np.pi * (110 * np.exp(-tb * 4) + 38) * tb) * np.exp(-tb / 0.35)
+        boom += 0.35 * lowpass(rng.standard_normal(Lb), 40) * np.exp(-tb / 0.08)
+        add(boom / np.abs(boom).max(), a0, 0.33 if [a0, a1] in spans.get("impact", []) else 0.18)
+    for a0, a1 in spans.get("wind", []):
+        L = int((a1 - a0 + 0.5) * SR)
+        if L > 0:
+            nz = rng.standard_normal(L); w = lowpass(nz, 9) - lowpass(nz, 90)
+            w *= (0.6 + 0.4 * np.sin(2 * np.pi * 0.7 * np.arange(L) / SR)) * env(L, 0.3, 0.4)
+            add(w / (np.abs(w).max() + 1e-9), a0, 0.13)
+    for a0, a1 in spans.get("rumble", []):
+        L = int((a1 - a0 + 0.5) * SR); tr = np.arange(L) / SR
+        if L > 0:
+            r = lowpass(rng.standard_normal(L), 220) * 6 + 0.5 * np.sin(2 * np.pi * 42 * tr)
+            r *= (0.7 + 0.3 * np.sin(2 * np.pi * 3 * tr)) * env(L, 0.3, 0.4)
+            add(r / (np.abs(r).max() + 1e-9), a0, 0.16)
+    for a0, a1 in spans.get("tremble", []):
+        L = int((a1 - a0 + 0.3) * SR); tr = np.arange(L) / SR
+        if L > 0: add(np.sin(2 * np.pi * 70 * tr) * (0.5 + 0.5 * np.sin(2 * np.pi * 11 * tr)) * env(L), a0, 0.07)
+    Lc = int(0.05 * SR); tc = np.arange(Lc) / SR
+    tk_hi = np.sin(2 * np.pi * 2400 * tc) * np.exp(-tc / 0.008); tk_lo = np.sin(2 * np.pi * 1600 * tc) * np.exp(-tc / 0.008)
+    Ld = int(1.0 * SR); td = np.arange(Ld) / SR
+    ding = (np.sin(2 * np.pi * 1760 * td) + 0.4 * np.sin(2 * np.pi * 2637 * td)) * np.exp(-td / 0.35)
+    for a0, a1 in spans.get("clock", []):
+        j = 0; x = a0
+        while x <= a1: add(tk_hi if j % 2 == 0 else tk_lo, x, 0.12); x += 0.11; j += 1
+        add(ding, a1 + 0.1, 0.2)
+    if hook_end:
+        Lr = int(1.0 * SR); trr = np.arange(Lr) / SR
+        nz = rng.standard_normal(Lr); riser = (nz - lowpass(nz, 20)) * (trr / trr[-1]) ** 2
+        riser += 0.5 * np.sin(2 * np.pi * (200 + 600 * trr / trr[-1]) * trr) * (trr / trr[-1]) ** 2
+        add(riser / np.abs(riser).max(), hook_end - 1.0, 0.16)
+        Lb = int(0.8 * SR); tb = np.arange(Lb) / SR
+        add(np.sin(2 * np.pi * (90 * np.exp(-tb * 5) + 45) * tb) * np.exp(-tb / 0.3), hook_end, 0.35)
     fade = np.minimum(1, (t[-1] - t) / 1.0); mix *= fade
     mix = np.clip(mix, -1, 1)
     open("bed.raw", "wb").write((mix * 32767).astype(np.int16).tobytes())
@@ -330,10 +378,13 @@ def render_film(frame, a, b, out):
     for f in range(round(a * FPS), round(b * FPS)): p.stdin.write(frame(f / FPS).tobytes())
     p.stdin.close(); p.wait()
 
-def film_soundtrack(frame, narr="narr.mp3", out="final_audio.m4a"):
-    """trilha + efeitos para make_film: whoosh em cada corte, pling nos contadores, tick nas entradas."""
-    SFX.clear()
-    for s in frame.starts: frame(s + 0.6)                      # passada seca: coleta eventos
-    for s in frame.starts[1:] + [frame.END - 0.1]: frame(max(0, s - 0.05))
-    return _sound_core(narr, out, cuts=frame.starts[1:], cta=frame.cta_t)
+def film_soundtrack(frame, narr="narr.mp3", out="final_audio.m4a", step=0.2):
+    """trilha + efeitos para make_film. Faz uma passada seca pelo filme (um quadro a cada `step` s)
+    e transforma o que aparece em som: whoosh em cada corte, impacto grave nos closes de choque,
+    vento nas quedas (speed_lines), ronco na lava, tique-taque no relógio, pling nos contadores,
+    tick nas entradas, subida + batida no fim da abertura e ding no CTA."""
+    SFX.clear(); _fx.SFX_MARKS.clear()
+    T = 0.0
+    while T < frame.END: frame(T); T += step
+    return _sound_core(narr, out, cuts=frame.starts[1:], cta=frame.cta_t, marks=list(_fx.SFX_MARKS), hook_end=HOOK_END)
 

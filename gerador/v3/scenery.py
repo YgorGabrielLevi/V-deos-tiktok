@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from lib2 import W, H, font, clamp, ease, ease_out, ease_out_back, paste_c, radial, make_bg, HL
 from lib import glow
-from fx import fbm, colormap
+from fx import fbm, colormap, mark
 
 _C = {}
 def _cache(key, fn):
@@ -114,6 +114,7 @@ def _panel(txt_lines, col, w=900, h=420, sz=196):
 def digital_clock(im, T, t0, minutes, x=540, y=880, col=(70, 255, 140), countdown=False):
     """countdown=False: conta 00:00 -> mm:00; True: desce de mm:00 até 00:00 (fica vermelho no fim)."""
     k = clamp((T - t0) / 1.6); v = minutes * ease_out(k)
+    if 0 < k < 1: mark("clock", T)
     if countdown: v = minutes * (1 - ease_out(k))
     if countdown and v < minutes * 0.2: col = (255, 70, 60)
     mm = int(v); ss = int((v - mm) * 60)
