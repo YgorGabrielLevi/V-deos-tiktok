@@ -3,6 +3,8 @@ sys.path.insert(0, "/home/claude/v-deos-tiktok/gerador")
 from lib2 import *
 from PIL import Image, ImageDraw, ImageFilter
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mascot import mascot
 
 A = json.load(open("align.json"))
 WORDS = A["words"]; SC = A["scenes"]; DUR = A["dur"]
@@ -110,7 +112,79 @@ def figure_spr(col=(255, 255, 255), arms=1.0, s=1.0):
     lay = Image.new("RGBA", (int(140 * s), int(160 * s)), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
     figure(d, lay.width / 2, lay.height / 2 + 6 * s, s, col, arms); return lay
 
-def make_frame(SCENES, TITLE, CTA_WORD):
+
+# ---------- abertura (quadro 0 = capa no feed) e capa em série ----------
+# O quadro 0 mostra o mascote em choque enchendo a tela e o título grande em cima;
+# em ~2,3 s ele "explode" para a primeira cena. A capa (thumb) usa o mesmo visual.
+SERIES_TOP, SERIES_BOT = (70, 24, 140), (24, 8, 52)
+HOOK_END = 2.3
+_SERIES_BG = None
+def series_bg():
+    global _SERIES_BG
+    if _SERIES_BG is None:
+        im = Image.fromarray(make_bg(SERIES_TOP, SERIES_BOT)).convert("RGBA")
+        g = radial(620, (255, 210, 40), 0.22, 1.6); paste_c(im, g, W / 2, 1050)
+        rnd = random.Random(11); d = ImageDraw.Draw(im)
+        for _ in range(120):
+            x, y, r = rnd.uniform(0, W), rnd.uniform(0, H), rnd.choice([2, 2, 3, 4])
+            d.ellipse([x - r, y - r, x + r, y + r], fill=(230, 220, 255, 200))
+        _SERIES_BG = im
+    return _SERIES_BG
+
+def split_title(title):
+    """'E SE VOCÊ CAÍSSE NUM BURACO?' -> ('E SE VOCÊ CAÍSSE', 'NUM BURACO?') (equilibrado)."""
+    w = title.split(); best = (1e9, 1)
+    for k in range(1, len(w)):
+        a, b = " ".join(w[:k]), " ".join(w[k:]); best = min(best, (abs(len(a) - len(b)), k))
+    k = best[1]; return " ".join(w[:k]), " ".join(w[k:])
+
+def _fit_font(text, maxw, sz):
+    d = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
+    while sz > 50 and d.textlength(text, font=font(sz)) > maxw: sz -= 4
+    return font(sz)
+
+def title_block(im, lines, y0=330, sz=118, alpha=1.0, scale=1.0):
+    lay = Image.new("RGBA", (W, 420), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    f = min((_fit_font(ln, W - 110, sz) for ln in lines), key=lambda ff: ff.size)
+    sz = f.size
+    for k, ln in enumerate(lines):
+        d.text((W / 2, 90 + k * (sz + 28)), ln, font=f, fill=(255, 255, 255) if k == 0 else HL, anchor="mm",
+               stroke_width=12, stroke_fill=(15, 8, 30))
+    sh = Image.new("RGBA", lay.size, (0, 0, 0, 0)); sh.putalpha(lay.getchannel("A").point(lambda v: int(v * 0.5)))
+    out = Image.alpha_composite(sh.filter(ImageFilter.GaussianBlur(10)), lay)
+    paste_c(im, out, W / 2, y0 + 120, alpha, scale)
+
+def hook(im, T, lines):
+    if T >= HOOK_END: return im
+    k = clamp((T - (HOOK_END - 0.45)) / 0.45)          # 0 parado, 1 saiu
+    a = 1 - ease(k)
+    ov = series_bg().copy(); ov.putalpha(ov.getchannel("A").point(lambda v: int(v * a)))
+    im.alpha_composite(ov)
+    shake = 9 * math.sin(T * 45) * clamp(1 - T / 0.7)
+    sc = (1 + 0.025 * math.sin(T * 7)) * (1 + 0.5 * ease(k))
+    paste_c(im, mascot("choque", 1200), W / 2 + shake, 1060, a, sc)
+    title_block(im, lines, alpha=a, scale=1 + 0.15 * ease(k))
+    return im
+
+def cta_mascot(im, T, t0):
+    if T < t0: return
+    k = clamp((T - t0) / 0.5)
+    sc = max(0.05, ease_out_back(k)) * (1 + 0.03 * math.sin(T * 6))
+    paste_c(im, mascot("feliz", 460), W / 2, 790 - 18 * abs(math.sin(T * 4)), clamp(k * 3), sc)
+
+def thumb(title, out="capa.png", expr="choque"):
+    """Capa em série para o YouTube (campo Miniatura) e o TikTok: fundo roxo, 2 linhas, mascote."""
+    im = series_bg().copy()
+    title_block(im, split_title(title), y0=250, sz=132)
+    paste_c(im, mascot(expr, 1280), W / 2, 1180)
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([W / 2 - 300, 1740, W / 2 + 300, 1830], 40, fill=(15, 8, 30, 220), outline=HL, width=5)
+    d.text((W / 2, 1785), "E SE...? CIÊNCIA", font=font(52), fill=HL, anchor="mm")
+    im.convert("RGB").save(out)
+    return out
+
+def make_frame(SCENES, TITLE, CTA_WORD, HOOK=None):
+    HOOK = HOOK or split_title(TITLE)
     cta_t = wt(len(SC) - 1, "quer")
     def frame(i, T):
         fn, top, bot, par = SCENES[i]
@@ -134,10 +208,11 @@ def make_frame(SCENES, TITLE, CTA_WORD):
         for _, _, lt in labels: SFX.append(("tick", lt))
         labels2(im, T, labels, y0=1215, gap=112)
         last = i == len(SC) - 1
-        if last: cta_card(im, T, cta_t, CTA_WORD)
-        title2(im, TITLE, T)
+        if last: cta_mascot(im, T, cta_t); cta_card(im, T, cta_t, CTA_WORD)
+        if i == 0: im = hook(im, T, HOOK)
+        if T >= HOOK_END - 0.2: title2(im, TITLE, T)
         progress(im, T, DUR)
-        caption3(im, WORDS, T, hide=(last and T > cta_t))
+        caption3(im, WORDS, T, hide=(last and T > cta_t) or (i == 0 and T < HOOK_END - 0.3))
         return im.convert("RGB")
     return frame
 

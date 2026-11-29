@@ -23,3 +23,18 @@ Passos:
 - O motor (lib2.caption3, usado pelo v3/engine.py) mostra frases de até 3 palavras,
   quebradas na pontuação/pausas, com caixa amarela na palavra falada (verde se for *palavra-chave*),
   contorno grosso e sombra.
+
+## Mascote, abertura e capa (desde 29/11)
+- `v3/mascot.py`: mascote fixo da série (bolinha amarela com antena em "?"), expressões
+  `choque`, `curioso`, `feliz`. Use `mascot(expr, tamanho)` nas cenas para ele reagir.
+- Abertura automática: nos primeiros 2,3 s o quadro 0 mostra o mascote em choque enchendo a tela e o
+  título em 2 linhas (`make_frame(..., HOOK=("LINHA 1", "LINHA 2"))`; sem HOOK, divide o TÍTULO).
+- Final: o mascote comemora acima do cartão COMENTE "<palavra>".
+- Capa em série: `thumb("E SE ... ?", "capa.png")` — mesmo fundo roxo, 2 linhas, mascote em choque.
+  Suba no campo Miniatura do YouTube Studio e use como capa no TikTok.
+
+## Regras de postagem (guia "Como postar Shorts feitos com IA", Matheus Celtic)
+- YouTube: título começa com "E se", até 50 caracteres, uma palavra em MAIÚSCULA, sem hashtag;
+  descrição em branco; nenhuma tag; capa própria; vídeo relacionado = outro Short da série;
+  "Uso de IA" = Sim (voz sintética realista); horário fixo (12h e 19h).
+- 48 h depois: ver "continuaram assistindo" (meta 75%), duração média e onde a curva cai; não apagar Short travado.

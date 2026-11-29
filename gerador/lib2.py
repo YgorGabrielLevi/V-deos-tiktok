@@ -74,8 +74,10 @@ def progress(im, T, DUR, col=(255, 210, 40)):
     paste_c(im, SPARK, w, 7, 0.9, 0.9)
 
 def title2(im, text, T):
-    f = font(56)
     d = ImageDraw.Draw(im)
+    sz = 56
+    while sz > 34 and d.textlength(text, font=font(sz)) > W - 160: sz -= 2
+    f = font(sz)
     tw = d.textlength(text, font=f)
     pw, ph = tw + 70, 96
     lay = Image.new("RGBA", (int(pw) + 10, ph + 10), (0, 0, 0, 0)); dl = ImageDraw.Draw(lay)
