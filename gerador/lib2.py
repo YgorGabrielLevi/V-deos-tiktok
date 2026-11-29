@@ -166,3 +166,85 @@ def labels2(im, T, items, y0=1130, gap=125):
 
 def text_c(d, xy, s, sz, col=(255, 255, 255), stroke=6):
     d.text(xy, s, font=font(sz), fill=col, anchor="mm", stroke_width=stroke, stroke_fill=(0, 0, 0))
+
+# ---------- legenda v3 (estilo CapCut, sincronizada pela transcrição) ----------
+# Usa os tempos exatos de início/fim de cada palavra (align_stt.py -> words[i]['t'], ['e']).
+# Frases de até 3 palavras, quebradas na pontuação e nas pausas; a palavra falada
+# ganha uma caixa amarela com "pulo"; palavras-chave (*palavra*) ficam amarelas;
+# todas com contorno grosso e sombra.
+CAP_Y = 1560
+_GROUPS = {}
+def _groups(words):
+    k = id(words)
+    if k in _GROUPS: return _GROUPS[k]
+    f = font(92); d = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
+    gs = []; cur = []
+    for i, w in enumerate(words):
+        if cur:
+            prev = words[cur[-1]]
+            width = sum(d.textlength(words[j]['w'].upper(), font=f) for j in cur + [i]) + 40 * len(cur)
+            hard = prev['w'][-1:] in '.,?!:;' or w['t'] - prev['e'] > 0.3
+            if hard or len(cur) >= 3 or width > W - 170:
+                # não termina a frase num artigo/preposição solto ("o", "de", "e"...)
+                if not hard and len(cur) > 1 and len(prev['w']) <= 2:
+                    gs.append(cur[:-1]); cur = [cur[-1]]
+                else:
+                    gs.append(cur); cur = []
+        cur.append(i)
+    if cur: gs.append(cur)
+    _GROUPS[k] = gs
+    return gs
+
+def caption3(im, words, T, hide=False):
+    if hide: return
+    gs = _groups(words)
+    starts = [words[g[0]]['t'] for g in gs]
+    gi = bisect.bisect_right(starts, T + 0.04) - 1
+    if gi < 0: return
+    g = gs[gi]
+    if T > words[g[-1]]['e'] + 0.45: return
+    f = font(92)
+    d0 = ImageDraw.Draw(im)
+    toks = [words[j]['w'].upper() for j in g]
+    wid = [d0.textlength(t, font=f) for t in toks]
+    gap = 34
+    lines = [[]]; cw = 0
+    for k, wd in enumerate(wid):
+        if lines[-1] and cw + gap + wd > W - 160: lines.append([]); cw = 0
+        cw += (gap if lines[-1] else 0) + wd; lines[-1].append(k)
+    LH = 128
+    lay = Image.new("RGBA", (W, LH * len(lines) + 80), (0, 0, 0, 0)); dl = ImageDraw.Draw(lay)
+    shadow = Image.new("RGBA", lay.size, (0, 0, 0, 0)); ds = ImageDraw.Draw(shadow)
+    cur = -1
+    for k, j in enumerate(g):
+        if words[j]['t'] <= T + 0.02: cur = k
+    boxes = []
+    for li, line in enumerate(lines):
+        lw = sum(wid[k] for k in line) + gap * (len(line) - 1)
+        x = W / 2 - lw / 2; y = 40 + li * LH + LH / 2
+        for k in line:
+            j = g[k]; t = toks[k]
+            if k == cur:
+                boxes.append((x, y, wid[k], t, words[j]['h'], T - words[j]['t']))
+            else:
+                col = HL if words[j]['h'] else (255, 255, 255)
+                ds.text((x + 5, y + 7), t, font=f, fill=(0, 0, 0, 200), anchor="lm", stroke_width=10, stroke_fill=(0, 0, 0, 200))
+                dl.text((x, y), t, font=f, fill=col, anchor="lm", stroke_width=9, stroke_fill=(0, 0, 0))
+            x += wid[k] + gap
+    # palavra atual: caixa colorida com pulo
+    for x, y, wd, t, hl, age in boxes:
+        k = clamp(age / 0.13)
+        sc = 0.88 + 0.12 * ease_out_back(k, 3.0)
+        bw, bh = (wd + 40) * sc, 118 * sc
+        cx = x + wd / 2
+        ds.rounded_rectangle([cx - bw / 2 + 6, y - bh / 2 + 8, cx + bw / 2 + 6, y + bh / 2 + 8], int(26 * sc), fill=(0, 0, 0, 170))
+        box_col = (80, 220, 120) if hl else HL
+        dl.rounded_rectangle([cx - bw / 2, y - bh / 2, cx + bw / 2, y + bh / 2], int(26 * sc), fill=box_col, outline=(0, 0, 0), width=6)
+        fz = font(max(20, int(92 * sc)))
+        dl.text((cx, y + 2), t, font=fz, fill=(15, 12, 20), anchor="mm")
+    shadow = shadow.filter(ImageFilter.GaussianBlur(7))
+    # entrada da frase: sobe e cresce um pouco
+    e = clamp((T - starts[gi]) / 0.12)
+    sc = 0.9 + 0.1 * ease_out_back(e)
+    out = Image.alpha_composite(shadow, lay)
+    paste_c(im, out, W / 2, CAP_Y + 14 * (1 - e), clamp(e * 3), sc)

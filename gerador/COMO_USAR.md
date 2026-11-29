@@ -13,3 +13,13 @@ Passos:
 6. mkdir -p parts; seq 0 10 | xargs -P 2 -I{} python3 render.py {}
 7. concat (-c copy) + áudio (-map 0:v -map 1:a -c:v copy -c:a aac) -> vídeo final.
 8. Salvar em Área de Trabalho\Vídeos TikTok\<tema>.mp4
+
+## Legendas sincronizadas (desde 29/11)
+- Depois de gerar a voz, transcreva o mesmo nó com ElevenLabs `creative_transcribe_audio`
+  (model_id eleven_scribe_v1, flow_id da voz, connect_from = node_id da voz; custa 0 crédito).
+- Salve `transcripts[0].words` (text, start, end) como `stt.json` na pasta do vídeo e rode
+  `python3 ../align_stt.py stt.json <DUR>` (no lugar de silencedetect + align.py).
+  Isso dá o tempo exato de início e fim de cada palavra e o início exato de cada cena.
+- O motor (lib2.caption3, usado pelo v3/engine.py) mostra frases de até 3 palavras,
+  quebradas na pontuação/pausas, com caixa amarela na palavra falada (verde se for *palavra-chave*),
+  contorno grosso e sombra.

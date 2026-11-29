@@ -6,6 +6,8 @@ import numpy as np
 
 A = json.load(open("align.json"))
 WORDS = A["words"]; SC = A["scenes"]; DUR = A["dur"]
+for _k, _w in enumerate(WORDS):  # fim da palavra (align_stt.py traz o exato; senão estima)
+    if "e" not in _w: _w["e"] = WORDS[_k + 1]["t"] - 0.05 if _k + 1 < len(WORDS) else DUR
 WL = [(w["w"], w["h"]) for w in WORDS]
 WT = [w["t"] for w in WORDS]
 
@@ -135,7 +137,7 @@ def make_frame(SCENES, TITLE, CTA_WORD):
         if last: cta_card(im, T, cta_t, CTA_WORD)
         title2(im, TITLE, T)
         progress(im, T, DUR)
-        caption2(im, WL, WT, T, hide=(last and T > cta_t))
+        caption3(im, WORDS, T, hide=(last and T > cta_t))
         return im.convert("RGB")
     return frame
 
