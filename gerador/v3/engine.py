@@ -1,0 +1,202 @@
+import sys, os, json, math, bisect, random
+sys.path.insert(0, "/home/claude/v-deos-tiktok/gerador")
+from lib2 import *
+from PIL import Image, ImageDraw, ImageFilter
+import numpy as np
+
+A = json.load(open("align.json"))
+WORDS = A["words"]; SC = A["scenes"]; DUR = A["dur"]
+WL = [(w["w"], w["h"]) for w in WORDS]
+WT = [w["t"] for w in WORDS]
+
+def wt(pi, word, occ=0):
+    k = 0
+    for w in WORDS:
+        if w["p"] == pi and w["w"].lower().strip('.,"?!:').startswith(word.lower()):
+            if k == occ: return w["t"]
+            k += 1
+    raise KeyError((pi, word))
+
+def scene_end(i):
+    return SC[i + 1] if i + 1 < len(SC) else DUR + 0.6
+
+BGS = {}
+def bg(top, bot):
+    k = (top, bot)
+    if k not in BGS: BGS[k] = Image.fromarray(make_bg(top, bot)).convert("RGBA")
+    return BGS[k]
+
+# ---------- registro de eventos sonoros (preenchido numa passada seca) ----------
+SFX = []
+_counter = counter
+def counter(im, T, t0, *a, **k):
+    SFX.append(("pling", t0)); return _counter(im, T, t0, *a, **k)
+
+# ---------- entrada animada de um grupo de elementos ----------
+def pop(im, T, t0, draw, anchor=None, mode="pop", dur=0.55, shadow=True):
+    """draw(d, lay) desenha o grupo numa camada; ele entra com quique (pop), deslizando (up/left/right) ou caindo (drop)."""
+    SFX.append(("tick", t0))
+    k = (T - t0) / dur
+    if k <= 0: return
+    lay = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    draw(ImageDraw.Draw(lay), lay)
+    bb = lay.getbbox()
+    if not bb: return
+    crop = lay.crop(bb)
+    cx0, cy0 = (bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2
+    ax, ay = anchor if anchor else (cx0, cy0)
+    sc, dx, dy, al = 1.0, 0, 0, 1.0
+    if k < 1:
+        e = ease_out_back(k); al = clamp(k * 2.5)
+        if mode == "pop": sc = max(0.05, e)
+        elif mode == "up": dy = 260 * (1 - e)
+        elif mode == "drop": dy = -420 * (1 - e)
+        elif mode == "left": dx = -700 * (1 - ease_out(k))
+        elif mode == "right": dx = 700 * (1 - ease_out(k))
+    if sc != 1.0:
+        crop = crop.resize((max(1, int(crop.width * sc)), max(1, int(crop.height * sc))), Image.BILINEAR)
+    px = ax + (cx0 - ax) * sc - crop.width / 2 + dx
+    py = ay + (cy0 - ay) * sc - crop.height / 2 + dy
+    if shadow:
+        sh = Image.new("RGBA", crop.size, (0, 0, 0, 0))
+        sh.putalpha(crop.getchannel("A").point(lambda v: int(v * 0.45 * al)))
+        sh = sh.filter(ImageFilter.GaussianBlur(10))
+        im.alpha_composite(sh, (int(px + 14), int(py + 22)))
+    if al < 0.999:
+        crop.putalpha(crop.getchannel("A").point(lambda v: int(v * al)))
+    im.alpha_composite(crop, (int(px), int(py)))
+
+def rot_paste(im, spr, x, y, ang, alpha=1.0):
+    r = spr.rotate(ang, resample=Image.BICUBIC, expand=True)
+    paste_c(im, r, x, y, alpha)
+
+# ---------- fundos com profundidade (parallax) ----------
+def _cloud(seed, w=420):
+    rnd = random.Random(seed)
+    lay = Image.new("RGBA", (w + 80, 220), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    for _ in range(7):
+        x = rnd.uniform(40, w - 40); y = rnd.uniform(70, 150); r = rnd.uniform(45, 85)
+        d.ellipse([x - r, y - r * 0.7, x + r, y + r * 0.7], fill=(255, 255, 255, 235))
+    return lay.filter(ImageFilter.GaussianBlur(3))
+CLOUDS = [_cloud(s) for s in range(4)]
+STAR_FAR = Particles(90, 21, (200, 210, 255), -2, (0.25, 0.6), (0, 0, W, H))
+STAR_NEAR = Particles(35, 22, (255, 255, 255), -9, (0.5, 1.2), (0, 0, W, H))
+EMBER_FAR = Particles(40, 23, (255, 140, 50), -25, (0.3, 0.8), (0, 0, W, H))
+
+def parallax(im, kind, T):
+    if kind == "space":
+        STAR_FAR.draw(im, T, 0.7); STAR_NEAR.draw(im, T, 0.9)
+    elif kind == "hot":
+        EMBER_FAR.draw(im, T, 0.7)
+    elif kind == "sky":
+        for j, (speed, y, a, s) in enumerate([(14, 300, 0.55, 0.7), (32, 470, 0.85, 1.0), (22, 620, 0.7, 0.85)]):
+            x = (T * speed + j * 420) % (W + 600) - 300
+            paste_c(im, CLOUDS[j], x, y, a, s)
+    elif kind == "dark":
+        STAR_FAR.draw(im, T, 0.35)
+
+def figure(d, x, y, s=1.0, col=(255, 255, 255), arms=0.0):
+    d.ellipse([x - 16 * s, y - 60 * s, x + 16 * s, y - 28 * s], fill=col)
+    d.line([x, y - 28 * s, x, y + 10 * s], fill=col, width=int(9 * s))
+    a = arms
+    d.line([x, y - 18 * s, x - 26 * s, y - 18 * s - 22 * s * a], fill=col, width=int(7 * s))
+    d.line([x, y - 18 * s, x + 26 * s, y - 18 * s - 22 * s * a], fill=col, width=int(7 * s))
+    d.line([x, y + 10 * s, x - 16 * s, y + 42 * s], fill=col, width=int(8 * s))
+    d.line([x, y + 10 * s, x + 16 * s, y + 42 * s], fill=col, width=int(8 * s))
+
+def figure_spr(col=(255, 255, 255), arms=1.0, s=1.0):
+    lay = Image.new("RGBA", (int(140 * s), int(160 * s)), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    figure(d, lay.width / 2, lay.height / 2 + 6 * s, s, col, arms); return lay
+
+def make_frame(SCENES, TITLE, CTA_WORD):
+    cta_t = wt(len(SC) - 1, "quer")
+    def frame(i, T):
+        fn, top, bot, par = SCENES[i]
+        t0, t1 = SC[i], scene_end(i)
+        p = clamp((T - t0) / max(0.1, t1 - t0))
+        im = bg(top, bot).copy()
+        parallax(im, par, T)
+        out = fn(im, T, p)
+        cam = None
+        if isinstance(out, tuple): labels, cam = out
+        else: labels = out or []
+        if cam is None:
+            z = 1.0 + 0.07 * ease(p)
+            cam = (z, W / 2 + 25 * math.sin(i * 1.7) * p, H / 2 - 60 + 30 * math.cos(i * 1.3) * p)
+        z, ccx, ccy = cam
+        hw, hh = W / (2 * z), H / (2 * z)
+        ccx = min(max(ccx, hw), W - hw); ccy = min(max(ccy, hh), H - hh)
+        im = camera(im, z, ccx, ccy)
+        im = flash_in(im, T, t0, i)
+        im.alpha_composite(VIGN)
+        for _, _, lt in labels: SFX.append(("tick", lt))
+        labels2(im, T, labels, y0=1215, gap=112)
+        last = i == len(SC) - 1
+        if last: cta_card(im, T, cta_t, CTA_WORD)
+        title2(im, TITLE, T)
+        progress(im, T, DUR)
+        caption2(im, WL, WT, T, hide=(last and T > cta_t))
+        return im.convert("RGB")
+    return frame
+
+def render(frame, i, outdir="parts"):
+    import subprocess
+    os.makedirs(outdir, exist_ok=True)
+    t0 = SC[i]; t1 = scene_end(i)
+    n = round(t1 * FPS) - round(t0 * FPS); f0 = round(t0 * FPS)
+    tmp = f"{outdir}/tmp_{i:02d}.mp4"; out = f"{outdir}/s{i:02d}.mp4"
+    p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", tmp], stdin=subprocess.PIPE)
+    for k in range(n):
+        p.stdin.write(frame(i, (f0 + k) / FPS).tobytes())
+    p.stdin.close()
+    if p.wait() == 0: os.rename(tmp, out)
+
+# ---------- trilha sonora sintetizada ----------
+SR = 44100
+def soundtrack(frame, narr="narr.mp3", out="final_audio.m4a"):
+    import subprocess
+    SFX.clear()
+    for i in range(len(SC)): frame(i, scene_end(i) - 0.05)   # passada seca: coleta eventos
+    ev = sorted(set((k, round(t, 2)) for k, t in SFX if 0 <= t < DUR))
+    n = int((DUR + 0.8) * SR); t = np.arange(n) / SR
+    mix = np.zeros(n)
+    chords = [[220.0, 261.63, 329.63, 392.0], [196.0, 246.94, 293.66, 369.99], [174.61, 220.0, 261.63, 329.63], [196.0, 246.94, 293.66, 392.0]]
+    seg = 4.0
+    pad = np.zeros(n)
+    for ci in range(int(n / SR / seg) + 1):
+        a, b = int(ci * seg * SR), min(n, int((ci + 1) * seg * SR + 0.5 * SR))
+        if a >= n: break
+        tt = t[a:b] - t[a]
+        env = np.minimum(1, tt / 0.8) * np.minimum(1, (tt[-1] - tt + 1e-3) / 0.8)
+        for f in chords[ci % 4]:
+            pad[a:b] += env * (np.sin(2 * np.pi * f * tt) + 0.3 * np.sin(2 * np.pi * 2 * f * tt + 0.5)) * 0.25
+    pad *= 0.6 + 0.4 * np.sin(2 * np.pi * t / 8) ** 2
+    beat = (np.sin(2 * np.pi * 55 * t) * np.exp(-((t % 0.5) / 0.09))) * 0.5
+    mix += 0.035 * pad + 0.05 * beat
+    rng = np.random.default_rng(3)
+    def add(x, at, g):
+        a = int(at * SR); b = min(n, a + len(x))
+        if 0 <= a < n: mix[a:b] += g * x[:b - a]
+    L = int(0.55 * SR); tw = np.arange(L) / SR
+    noise = rng.standard_normal(L)
+    sm = np.convolve(noise, np.ones(30) / 30, "same")
+    whoosh = (noise - sm) * np.sin(np.pi * tw / tw[-1]) ** 2 * (0.4 + 0.6 * tw / tw[-1])
+    whoosh /= np.abs(whoosh).max()
+    Lp = int(0.7 * SR); tp = np.arange(Lp) / SR
+    pling = (np.sin(2 * np.pi * 1318.5 * tp) + 0.5 * np.sin(2 * np.pi * 1975.5 * tp)) * np.exp(-tp / 0.18)
+    Lt = int(0.09 * SR); tk = np.arange(Lt) / SR
+    tick = np.sin(2 * np.pi * 880 * tk) * np.exp(-tk / 0.025)
+    for s in SC[1:]: add(whoosh, s - 0.2, 0.22)
+    last = -9
+    for k, at in ev:
+        if k == "pling": add(pling, at, 0.16)
+        elif k == "tick" and at - last > 0.25: add(tick, at, 0.08); last = at
+    add(pling, wt(len(SC) - 1, "quer"), 0.2)
+    fade = np.minimum(1, (t[-1] - t) / 1.0); mix *= fade
+    mix = np.clip(mix, -1, 1)
+    open("bed.raw", "wb").write((mix * 32767).astype(np.int16).tobytes())
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(SR), "-ac", "1", "-i", "bed.raw", "-i", narr,
+                    "-filter_complex", "[1:a]aresample=44100,pan=mono|c0=c0[v];[0:a][v]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95[a]",
+                    "-map", "[a]", "-c:a", "aac", "-b:a", "192k", out], check=True)
+    return len(ev)
