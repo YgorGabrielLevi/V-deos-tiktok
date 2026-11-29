@@ -232,9 +232,14 @@ def render(frame, i, outdir="parts"):
 # ---------- trilha sonora sintetizada ----------
 SR = 44100
 def soundtrack(frame, narr="narr.mp3", out="final_audio.m4a"):
-    import subprocess
     SFX.clear()
     for i in range(len(SC)): frame(i, scene_end(i) - 0.05)   # passada seca: coleta eventos
+    return _sound_core(narr, out)
+
+def _sound_core(narr="narr.mp3", out="final_audio.m4a", cuts=None, cta=None):
+    import subprocess
+    cuts = SC[1:] if cuts is None else cuts
+    cta = wt(len(SC) - 1, "quer") if cta is None else cta
     ev = sorted(set((k, round(t, 2)) for k, t in SFX if 0 <= t < DUR))
     n = int((DUR + 0.8) * SR); t = np.arange(n) / SR
     mix = np.zeros(n)
@@ -264,12 +269,12 @@ def soundtrack(frame, narr="narr.mp3", out="final_audio.m4a"):
     pling = (np.sin(2 * np.pi * 1318.5 * tp) + 0.5 * np.sin(2 * np.pi * 1975.5 * tp)) * np.exp(-tp / 0.18)
     Lt = int(0.09 * SR); tk = np.arange(Lt) / SR
     tick = np.sin(2 * np.pi * 880 * tk) * np.exp(-tk / 0.025)
-    for s in SC[1:]: add(whoosh, s - 0.2, 0.22)
+    for s in cuts: add(whoosh, s - 0.2, 0.22)
     last = -9
     for k, at in ev:
         if k == "pling": add(pling, at, 0.16)
         elif k == "tick" and at - last > 0.25: add(tick, at, 0.08); last = at
-    add(pling, wt(len(SC) - 1, "quer"), 0.2)
+    add(pling, cta, 0.2)
     fade = np.minimum(1, (t[-1] - t) / 1.0); mix *= fade
     mix = np.clip(mix, -1, 1)
     open("bed.raw", "wb").write((mix * 32767).astype(np.int16).tobytes())
@@ -277,3 +282,58 @@ def soundtrack(frame, narr="narr.mp3", out="final_audio.m4a"):
                     "-filter_complex", "[1:a]aresample=44100,pan=mono|c0=c0[v];[0:a][v]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95[a]",
                     "-map", "[a]", "-c:a", "aac", "-b:a", "192k", out], check=True)
     return len(ev)
+
+# ---------- estilo cinematográfico: planos cortando nas palavras (aprovado em 29/11) ----------
+# SHOTS = [(tempo_inicio, fn), ...] em ordem; fn(im, T, t0) desenha o plano (pode devolver uma nova im).
+# Use os tempos das palavras para os cortes: tw(i) = início da i-ésima palavra do roteiro.
+# Tipos de plano para alternar: CLOSE (rosto do mascote enorme reagindo), ABERTO (cenário + mascote
+# fazendo a ação) e OBJETO (relógio, medidor, número, painel grande). Corte a cada 1 a 3 s.
+def tw(i): return WORDS[i]["t"]
+def find_word(text, occ=0, start=0, prefix=False):
+    """índice da occ-ésima palavra IGUAL a `text` (sem pontuação, sem diferenciar maiúsculas),
+    a partir de `start`. prefix=True aceita palavras que só começam com `text`."""
+    k = 0; t = text.lower().strip('.,"?!:;“”')
+    for i in range(start, len(WORDS)):
+        wd = WORDS[i]["w"].lower().strip('.,"?!:;“”')
+        if wd == t or (prefix and wd.startswith(t)):
+            if k == occ: return i
+            k += 1
+    raise KeyError(text)
+
+def make_film(SHOTS, CTA_WORD, HOOK, END=None, punch=0.08, drift=0.06):
+    SHOTS = sorted(SHOTS, key=lambda s: s[0]); starts = [s for s, _ in SHOTS]
+    END = END or DUR + 0.6
+    cta_t = wt(len(SC) - 1, "quer")
+    def frame(T):
+        k = bisect.bisect_right(starts, T) - 1
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 255))
+        if k >= 0:
+            t0, fn = SHOTS[k]
+            out = fn(im, T, t0); im = out if out is not None else im
+            z = 1 + drift * clamp((T - t0) / 3) + punch * (1 - ease_out(clamp((T - t0) / 0.22)))
+            im = camera(im, z, W / 2, H / 2)
+        im.alpha_composite(VIGN)
+        if T >= cta_t - 0.3:
+            cta_mascot(im, T, cta_t); cta_card(im, T, cta_t, CTA_WORD)
+        if T < HOOK_END: im = hook(im, T, HOOK)
+        progress(im, T, END)
+        caption3(im, WORDS, T, hide=(T < HOOK_END - 0.3) or (T > cta_t))
+        return im.convert("RGB")
+    frame.starts = starts; frame.END = END; frame.cta_t = cta_t
+    return frame
+
+def render_film(frame, a, b, out):
+    """renderiza de a até b segundos (use 2 processos em paralelo com metades e junte com concat)."""
+    import subprocess
+    p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", out], stdin=subprocess.PIPE)
+    for f in range(round(a * FPS), round(b * FPS)): p.stdin.write(frame(f / FPS).tobytes())
+    p.stdin.close(); p.wait()
+
+def film_soundtrack(frame, narr="narr.mp3", out="final_audio.m4a"):
+    """trilha + efeitos para make_film: whoosh em cada corte, pling nos contadores, tick nas entradas."""
+    SFX.clear()
+    for s in frame.starts: frame(s + 0.6)                      # passada seca: coleta eventos
+    for s in frame.starts[1:] + [frame.END - 0.1]: frame(max(0, s - 0.05))
+    return _sound_core(narr, out, cuts=frame.starts[1:], cta=frame.cta_t)
+

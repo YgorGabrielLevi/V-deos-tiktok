@@ -120,9 +120,12 @@ def gauge(im, T, frac, label, value_txt, x=990, y0=420, y1=1330, col=HL, marks=(
     d.text((x - 40, yy), value_txt, font=font(44), fill=col, anchor="rm", stroke_width=6, stroke_fill=(0, 0, 0))
 
 # ---------- mascote com pose ----------
-def mascot_pose(im, expr, x, y, size, T, rot=0.0, stretch=0.0, shake=0.0, alpha=1.0):
-    """stretch>0 alonga na vertical (queda rápida), <0 achata (impacto); shake = tremor em px."""
-    spr = mascot(expr, size)
+def mascot_pose(im, expr, x, y, size, T, rot=0.0, stretch=0.0, shake=0.0, alpha=1.0, breathe=True, blink=None):
+    """stretch>0 alonga na vertical (queda rápida), <0 achata (impacto); shake = tremor em px.
+    Pisca sozinho a cada ~3 s (blink=None) e "respira" (leve sobe e desce de escala)."""
+    if blink is None: blink = ((T + x * 0.0013) % 3.1) < 0.12 and expr not in ("feliz", "rindo")
+    spr = mascot(expr, size, blink)
+    if breathe and abs(stretch) < 0.01: stretch = 0.025 * math.sin(T * 3.2 + x * 0.01)
     sx, sy = 1 - 0.35 * stretch, 1 + 0.45 * stretch
     if abs(stretch) > 0.01:
         spr = spr.resize((max(1, int(spr.width * sx)), max(1, int(spr.height * sy))), Image.BILINEAR)

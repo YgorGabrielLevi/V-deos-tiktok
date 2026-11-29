@@ -38,3 +38,18 @@ Passos:
   descrição em branco; nenhuma tag; capa própria; vídeo relacionado = outro Short da série;
   "Uso de IA" = Sim (voz sintética realista); horário fixo (12h e 19h).
 - 48 h depois: ver "continuaram assistindo" (meta 75%), duração média e onde a curva cai; não apagar Short travado.
+
+## Estilo cinematográfico (aprovado em 29/11) — o padrão a partir de agora
+Referência: Shorts de "história com protagonista" (ex.: "1000 FPS… mas o PC só liga por 15 MINUTOS").
+- Modelo: `v3/exemplos/cinematico_tunel.py` (copie como scenes.py). Motor: `make_film(SHOTS, CTA, HOOK)`,
+  `render_film(frame, a, b, out)` (2 processos com metades), `film_soundtrack(frame)`.
+- SHOTS = [(início, fn)], cortes nas palavras: `w("palavra", ocorrência)` usa `find_word` (palavra exata).
+- Corte a cada 1 a 3 s, alternando: CLOSE (rosto do mascote enorme, ~1500 px, reagindo),
+  ABERTO (cenário + mascote fazendo a ação: caindo, correndo, olhando) e OBJETO (relógio, medidor,
+  número contando, painel, comparação). Nunca repetir o mesmo cenário em 2 planos seguidos.
+- O mascote é o "você" da narração: `mascot_pose(im, expr, x, y, tamanho, T, rot, stretch, shake)`
+  com expressões choque/curioso/feliz/rindo/nervoso/determinado; ele pisca e respira sozinho.
+- Cenários prontos (`v3/scenery.py`): nebula(), earth(), atmosphere(), dusk(), strata(), tower(),
+  digital_clock(... countdown=True para contagem regressiva vermelha), big_panel(linhas).
+- Efeitos (`v3/fx.py`): lava_disc, heat_haze, speed_lines, debris, gauge, drops, rock_strip, fbm/colormap
+  para criar cenários novos (oceano, cidade, laboratório, céu...) com textura e luz.
