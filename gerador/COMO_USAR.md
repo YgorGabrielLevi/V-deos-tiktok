@@ -92,3 +92,5 @@ chame `fx.mark("tipo", T)` na cena e trate o tipo em `_sound_core`.
 - **Abertura com a cena da capa** (desde 01/12): `make_film(SHOTS, None, HOOK=(...), art=cena)` — passe a MESMA função
   `cena(im)` usada em `thumb(..., art=cena)`; o quadro 0 (o que aparece no feed) mostra a cena do vídeo com o título,
   em vez do mascote genérico.
+- **Bit em todas as capas** (pedido do Gabriel, 30/11): a `cena(im)` da capa/abertura sempre tem o Bit junto do
+  mascote (menor, no canto, reagindo ou apontando para o elemento do tema) — use `bit_pose` ou `paste_c(im, bit(expr, size), x, y)`.
