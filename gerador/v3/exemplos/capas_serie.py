@@ -75,22 +75,49 @@ def capa_tunel(out):         # Terra cortada, mascote caindo pelo túnel de lava
     drops(im, 0.35, 540, 1080, 4)
     finish(im, "E SE VOCÊ CAÍSSE NUM BURACO NA TERRA?", out)
 
+
+def hd_moon(r, seed=5):
+    """Lua detalhada: mares escuros, crateras com borda clara/sombra, textura fina; feita em 2x e reduzida."""
+    R = r * 2; S = 2 * R + 8
+    yy, xx = np.mgrid[0:S, 0:S].astype(np.float32); nx = (xx - S / 2) / R; ny = (yy - S / 2) / R
+    rr = nx ** 2 + ny ** 2; nz = np.sqrt(np.clip(1 - rr, 0, 1))
+    maria = fbm(S, S, 5, seed, base=3); fine = fbm(S, S, 6, seed + 1, base=24)
+    v = 0.78 - 0.32 * np.clip((maria - 0.5) * 3, 0, 1) + 0.12 * (fine - 0.5)
+    rng = np.random.default_rng(seed); hx = np.zeros((S, S), np.float32)
+    for _ in range(140):
+        px, py = rng.uniform(0, S, 2); pr = R * rng.uniform(0.02, 0.14) * (rng.random() ** 1.5 + 0.2)
+        d = np.sqrt((xx - px) ** 2 + (yy - py) ** 2) / pr
+        bowl = np.clip(1 - d, 0, 1); rim = np.exp(-((d - 1.0) / 0.12) ** 2)
+        ang = np.clip(((xx - px) + (yy - py)) / (pr + 1e-3), -1, 1)   # luz vinda de cima à esquerda
+        hx += -0.22 * bowl * (0.5 + 0.5 * ang) + 0.16 * rim * (0.5 - 0.5 * ang)
+    v = np.clip(v + hx, 0, 1.1)
+    light = np.clip(-0.5 * nx - 0.55 * ny + 0.68 * nz, 0, 1)
+    lum = 0.12 + 1.0 * light ** 0.8
+    col = np.stack([v * 214, v * 214, v * 226], -1) * lum[..., None]
+    img = np.zeros((S, S, 4), np.uint8); img[..., :3] = np.clip(col, 0, 255)
+    img[..., 3] = (np.clip((1 - np.sqrt(rr)) * R / 2, 0, 1) * 255).astype(np.uint8)
+    out = Image.fromarray(img, "RGBA")
+    return out.resize((S // 2, S // 2), Image.LANCZOS)
+
 def capa_lua(out):           # a Lua se desfazendo no céu, mascote olhando para cima
     im = series_bg().copy()
-    moon = sphere(230, (200, 200, 215), kind="moon")
+    moon = hd_moon(250)
     paste_c(im, radial(380, (220, 220, 255), 0.4, 1.6), 600, 830)
     cut = moon.copy(); a = np.asarray(cut).copy(); yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]]
-    a[..., 3] = np.where(xx > a.shape[1] * 0.62 + 40 * np.sin(yy / 23.0), 0, a[..., 3])
+    edge = a.shape[1] * 0.64 + 34 * np.sin(yy / 23.0) + 14 * np.sin(yy / 7.0)
+    a[..., 3] = (a[..., 3] * np.clip((edge - xx) / 6, 0, 1)).astype(np.uint8)
     paste_c(im, Image.fromarray(a, "RGBA"), 600, 830)
-    rnd = random.Random(7); d = ImageDraw.Draw(im)
+    rnd = random.Random(7); FRAG = hd_moon(32, seed=9)
     for j in range(45):     # pedaços sumindo para a direita
         x = 760 + rnd.uniform(0, 300) ; y = 830 + rnd.uniform(-220, 220); r = rnd.uniform(6, 26) * (1 - (x - 760) / 360)
-        if r > 2: d.ellipse([x - r, y - r, x + r, y + r], fill=(205, 205, 220, int(255 * (1 - (x - 760) / 330))))
-    d.ellipse([-300, 1560, W + 300, 2300], fill=(20, 40, 90))
+        if r > 3: paste_c(im, FRAG.rotate(rnd.uniform(0, 360), resample=Image.BICUBIC), x, y, max(0.15, 1 - (x - 760) / 330), r / 32)
+    d = ImageDraw.Draw(im); d.ellipse([-300, 1560, W + 300, 2300], fill=(20, 40, 90))
     for k in range(5): d.arc([-200 + k * 60, 1600 + k * 30, W + 200 - k * 60, 2200], 200, 340, fill=(90, 150, 230), width=5)
     mascot_pose(im, "choque", 380, 1380, 560, 0.0, rot=-10, breathe=False, blink=False)
     finish(im, "E SE A LUA SUMISSE DE REPENTE?", out)
 
+import sys
+if "lua" in sys.argv: capa_lua("capa_lua.png"); sys.exit()
 capa_apagao("capa_apagao.png"); capa_abelhas("capa_abelhas.png"); capa_tunel("capa_tunel.png"); capa_lua("capa_lua.png")
 ims = [Image.open(f"capa_{n}.png") for n in ("apagao", "abelhas", "tunel", "lua")]
 sh = Image.new("RGB", (1080*4 + 120, 1920), (255, 255, 255))
