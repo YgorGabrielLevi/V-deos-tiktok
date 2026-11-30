@@ -111,11 +111,12 @@ def _panel(txt_lines, col, w=900, h=420, sz=196):
     lay.alpha_composite(refl)
     return lay
 
-def digital_clock(im, T, t0, minutes, x=540, y=880, col=(70, 255, 140), countdown=False):
-    """countdown=False: conta 00:00 -> mm:00; True: desce de mm:00 até 00:00 (fica vermelho no fim)."""
-    k = clamp((T - t0) / 1.6); v = minutes * ease_out(k)
+def digital_clock(im, T, t0, minutes, x=540, y=880, col=(70, 255, 140), countdown=False, dur=1.6):
+    """countdown=False: conta 00:00 -> mm:00; True: desce de mm:00 até 00:00 (fica vermelho no fim).
+    dur = duração da contagem em segundos (ex.: 10/60 min com dur=3 para uma contagem de 10 s)."""
+    k = clamp((T - t0) / dur); v = minutes * ease_out(k)
     if 0 < k < 1: mark("clock", T)
-    if countdown: v = minutes * (1 - ease_out(k))
+    if countdown: v = minutes * (1 - k)
     if countdown and v < minutes * 0.2: col = (255, 70, 60)
     mm = int(v); ss = int((v - mm) * 60)
     lay = _panel([f"{mm:02d}:{ss:02d}"], col)

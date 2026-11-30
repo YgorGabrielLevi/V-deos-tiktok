@@ -282,7 +282,7 @@ def _sound_core(narr="narr.mp3", out="final_audio.m4a", cuts=None, cta=None, mar
     for k, at in ev:
         if k == "pling": add(pling, at, 0.16)
         elif k == "tick" and at - last > 0.25: add(tick, at, 0.08); last = at
-    add(pling, cta, 0.2)
+    if cta < DUR: add(pling, cta, 0.2)
     # ---- efeitos ligados ao que aparece na tela (marcas do fx/scenery) ----
     spans = {}
     for k, at in sorted(marks, key=lambda m: (m[0], m[1])):
@@ -355,13 +355,14 @@ def find_word(text, occ=0, start=0, prefix=False):
             k += 1
     raise KeyError(text)
 
-def make_film(SHOTS, CTA_WORD, HOOK, END=None, punch=0.08, drift=0.06):
+def make_film(SHOTS, CTA_WORD, HOOK, END=None, punch=0.08, drift=0.06, cta_at=None):
     """CTA_WORD=None (padrão desde 30/11): o último parágrafo é a pergunta do próximo tema e o cartão
     final mostra COMENTA O PRÓXIMO TEMA!; com uma palavra, mostra o formato antigo COMENTE "PALAVRA"."""
     SHOTS = sorted(SHOTS, key=lambda s: s[0]); starts = [s for s, _ in SHOTS]
     END = END or DUR + 0.6
     try: cta_t = wt(len(SC) - 1, "quer")
     except KeyError: cta_t = min(w["t"] for w in WORDS if w["p"] == len(SC) - 1)
+    if cta_at is not None: cta_t = cta_at          # ex.: float('inf') em testes sem final
     def frame(T):
         k = bisect.bisect_right(starts, T) - 1
         im = Image.new("RGBA", (W, H), (0, 0, 0, 255))
