@@ -76,7 +76,9 @@ chame `fx.mark("tipo", T)` na cena e trate o tipo em `_sound_core`.
   (deixe o mascote na metade de cima/esquerda nesse plano para o balão não cobrir). `bit_pose(...)` põe o Bit como ator.
 - **Final**: o último parágrafo é uma pergunta ("Qual catástrofe você quer ver no próximo vídeo? Comenta aí, que eu
   escolho uma de vocês!") e `make_film(SHOTS, None, HOOK=...)` mostra o cartão COMENTA O PRÓXIMO TEMA!.
-- **Pedido de @**: se o tema veio de um comentário, `pedido(im, T, HOOK_END, "@usuario")` no 1º plano (não narrar o @).
+- **Pedido de @** (desde 01/12): se o tema veio de um comentário, logo DEPOIS do gancho (2º parágrafo) entra uma fala
+  do Bit agradecendo, com o nome em forma pronunciável (ex.: "BIT: Esse cenário foi pedido pelo Lucas nos comentários.
+  Valeu, Lucas! Bora ver?"), e na tela `pedido(im, T, t_da_fala, "@lucas_2009xx")` mostra o @ exato.
 - **Aberturas**: alternar entre contagem regressiva, plantão de notícia, "você acorda e...", pergunta direta e
   comparação chocante; e estruturas (história contínua, linha do tempo minuto/hora/dia, "3 coisas que aconteceriam").
   Anotar no doc temas_usados qual abertura/estrutura foi usada para não repetir em dias seguidos.
