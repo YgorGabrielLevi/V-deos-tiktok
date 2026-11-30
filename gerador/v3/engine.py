@@ -155,10 +155,24 @@ def title_block(im, lines, y0=330, sz=118, alpha=1.0, scale=1.0):
     out = Image.alpha_composite(sh.filter(ImageFilter.GaussianBlur(10)), lay)
     paste_c(im, out, W / 2, y0 + 120, alpha, scale)
 
-def hook(im, T, lines):
+_HOOK_ART = {}
+def hook(im, T, lines, art=None):
+    """abertura (quadro 0 = o que aparece no feed). Com art (a mesma cena da capa, desde 01/12),
+    a abertura mostra a cena do vídeo em vez do mascote genérico."""
     if T >= HOOK_END: return im
     k = clamp((T - (HOOK_END - 0.45)) / 0.45)          # 0 parado, 1 saiu
     a = 1 - ease(k)
+    if art is not None:
+        key = id(art)
+        if key not in _HOOK_ART:
+            lay = series_bg().copy(); art(lay); _HOOK_ART[key] = lay
+        lay = _HOOK_ART[key]
+        z = (1 + 0.03 * T) * (1 + 0.4 * ease(k))
+        ov = camera(lay.copy(), z, W / 2, H / 2)
+        ov.putalpha(ov.getchannel("A").point(lambda v: int(v * a)))
+        im.alpha_composite(ov)
+        title_block(im, lines, y0=180, sz=132, alpha=a, scale=1 + 0.15 * ease(k))
+        return im
     ov = series_bg().copy(); ov.putalpha(ov.getchannel("A").point(lambda v: int(v * a)))
     im.alpha_composite(ov)
     shake = 9 * math.sin(T * 45) * clamp(1 - T / 0.7)
@@ -355,7 +369,7 @@ def find_word(text, occ=0, start=0, prefix=False):
             k += 1
     raise KeyError(text)
 
-def make_film(SHOTS, CTA_WORD, HOOK, END=None, punch=0.08, drift=0.06, cta_at=None):
+def make_film(SHOTS, CTA_WORD, HOOK, END=None, punch=0.08, drift=0.06, cta_at=None, art=None):
     """CTA_WORD=None (padrão desde 30/11): o último parágrafo é a pergunta do próximo tema e o cartão
     final mostra COMENTA O PRÓXIMO TEMA!; com uma palavra, mostra o formato antigo COMENTE "PALAVRA"."""
     SHOTS = sorted(SHOTS, key=lambda s: s[0]); starts = [s for s, _ in SHOTS]
@@ -374,7 +388,7 @@ def make_film(SHOTS, CTA_WORD, HOOK, END=None, punch=0.08, drift=0.06, cta_at=No
         im.alpha_composite(VIGN)
         if T >= cta_t - 0.3:
             cta_mascot(im, T, cta_t); cta_card(im, T, cta_t, CTA_WORD)
-        if T < HOOK_END: im = hook(im, T, HOOK)
+        if T < HOOK_END: im = hook(im, T, HOOK, art)
         progress(im, T, END)
         caption3(im, WORDS, T, hide=(T < HOOK_END - 0.3) or (T > cta_t))
         return im.convert("RGB")

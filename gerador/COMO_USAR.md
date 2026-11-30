@@ -89,3 +89,6 @@ chame `fx.mark("tipo", T)` na cena e trate o tipo em `_sound_core`.
   `document.body.style.zoom='200%'`, role até ele, use computer `zoom` na região só com o @ e o TEXTO (sem a foto de
   perfil — pode ser menor de idade), volte o zoom para '100%'. O arquivo do print fica no caminho que o resultado da
   ferramenta mostra ("source: .../tool-results/...jpg"); recorte com PIL se precisar. Prévia: `v3/exemplos/print_demo.py`.
+- **Abertura com a cena da capa** (desde 01/12): `make_film(SHOTS, None, HOOK=(...), art=cena)` — passe a MESMA função
+  `cena(im)` usada em `thumb(..., art=cena)`; o quadro 0 (o que aparece no feed) mostra a cena do vídeo com o título,
+  em vez do mascote genérico.
