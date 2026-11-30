@@ -63,3 +63,21 @@ whoosh em cada corte · impacto grave em close do mascote (choque/nervoso) · ve
 `speed_lines` · ronco grave com `lava_disc` · tremor com `shake` · tique-taque + ding no `digital_clock` ·
 pling nos `counter` · tick nos `pop` · subida + batida no fim da abertura · ding no CTA. Para um som novo,
 chame `fx.mark("tipo", T)` na cena e trate o tipo em `_sound_core`.
+
+## BIT, aberturas variadas e "pedido de @" (desde 30/11, pedidos do Gabriel)
+- **Bit** (`v3/sidekick.py`, `bit(expr, size)`; expressões explicando/feliz/alerta/pensando): robozinho ciano que
+  EXPLICA os termos técnicos. Fala com a voz **Luiz** (ElevenLabs voice_id `td1pAqucJKi0fIG1UBXD`); a narradora
+  continua com a Ana (`ORgG8rwdAiMYRug8RJwR`). No script.py, falas do Bit são parágrafos que começam com `BIT: `
+  (1 a 3 por vídeo, curtas). Gere 2 vozes (uma geração cada: Ana com os parágrafos normais, Luiz com os do Bit,
+  separados por linha em branco), transcreva as duas (0 crédito) e junte com
+  `python3 ../dialogo.py ana.mp3 stt_ana.json bit.mp3 stt_bit.json` → narr.mp3, stt.json, bit_paras.json;
+  depois `align_stt.py` normal (ele lê bit_paras.json; no engine fica `BIT_P`).
+- Na tela: `explica(im, T, t0, "TERMO", "definição curta")` mostra o Bit no canto inferior direito com o balão
+  (deixe o mascote na metade de cima/esquerda nesse plano para o balão não cobrir). `bit_pose(...)` põe o Bit como ator.
+- **Final**: o último parágrafo é uma pergunta ("Qual catástrofe você quer ver no próximo vídeo? Comenta aí, que eu
+  escolho uma de vocês!") e `make_film(SHOTS, None, HOOK=...)` mostra o cartão COMENTA O PRÓXIMO TEMA!.
+- **Pedido de @**: se o tema veio de um comentário, `pedido(im, T, HOOK_END, "@usuario")` no 1º plano (não narrar o @).
+- **Aberturas**: alternar entre contagem regressiva, plantão de notícia, "você acorda e...", pergunta direta e
+  comparação chocante; e estruturas (história contínua, linha do tempo minuto/hora/dia, "3 coisas que aconteceriam").
+  Anotar no doc temas_usados qual abertura/estrutura foi usada para não repetir em dias seguidos.
+- Prévia aprovada: `v3/exemplos/bit_demo.py`.

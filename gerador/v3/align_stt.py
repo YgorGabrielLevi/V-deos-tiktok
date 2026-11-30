@@ -12,8 +12,10 @@ def norm(s):
 
 # tokens do roteiro (mesma regra de destaque *palavra* do align.py)
 toks = []
+import os
 for pi, p in enumerate(PARAS):
     hl = False
+    p = re.sub(r'^\s*BIT:\s*', '', p, flags=re.I)   # falas do Bit (dialogo.py)
     for w in p.split():
         n = w.count('*'); clean = w.replace('*', '')
         if n == 2: toks.append((clean, True, pi)); continue
@@ -47,6 +49,7 @@ scenes = []
 for pi in range(len(PARAS)):
     t0 = min(w['t'] for w in words if w['p'] == pi)
     scenes.append(0.0 if pi == 0 else round(max(0, t0 - 0.15), 3))
-json.dump({'words': words, 'scenes': scenes, 'dur': DUR}, open('align.json', 'w'), ensure_ascii=False, indent=0)
+bitp = json.load(open('bit_paras.json')) if os.path.exists('bit_paras.json') else []
+json.dump({'words': words, 'scenes': scenes, 'dur': DUR, 'bit_paras': bitp}, open('align.json', 'w'), ensure_ascii=False, indent=0)
 print(f'{len(words)} palavras, {matched} casadas exatamente com a transcrição')
 for pi, s in enumerate(scenes): print(pi + 1, s, PARAS[pi][:40])

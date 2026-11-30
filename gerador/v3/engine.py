@@ -8,7 +8,7 @@ from mascot import mascot
 import fx as _fx
 
 A = json.load(open("align.json"))
-WORDS = A["words"]; SC = A["scenes"]; DUR = A["dur"]
+WORDS = A["words"]; SC = A["scenes"]; DUR = A["dur"]; BIT_P = A.get("bit_paras", [])   # parágrafos falados pelo Bit
 for _k, _w in enumerate(WORDS):  # fim da palavra (align_stt.py traz o exato; senão estima)
     if "e" not in _w: _w["e"] = WORDS[_k + 1]["t"] - 0.05 if _k + 1 < len(WORDS) else DUR
 WL = [(w["w"], w["h"]) for w in WORDS]
@@ -356,9 +356,12 @@ def find_word(text, occ=0, start=0, prefix=False):
     raise KeyError(text)
 
 def make_film(SHOTS, CTA_WORD, HOOK, END=None, punch=0.08, drift=0.06):
+    """CTA_WORD=None (padrão desde 30/11): o último parágrafo é a pergunta do próximo tema e o cartão
+    final mostra COMENTA O PRÓXIMO TEMA!; com uma palavra, mostra o formato antigo COMENTE "PALAVRA"."""
     SHOTS = sorted(SHOTS, key=lambda s: s[0]); starts = [s for s, _ in SHOTS]
     END = END or DUR + 0.6
-    cta_t = wt(len(SC) - 1, "quer")
+    try: cta_t = wt(len(SC) - 1, "quer")
+    except KeyError: cta_t = min(w["t"] for w in WORDS if w["p"] == len(SC) - 1)
     def frame(T):
         k = bisect.bisect_right(starts, T) - 1
         im = Image.new("RGBA", (W, H), (0, 0, 0, 255))
@@ -395,3 +398,55 @@ def film_soundtrack(frame, narr="narr.mp3", out="final_audio.m4a", step=0.2):
     while T < frame.END: frame(T); T += step
     return _sound_core(narr, out, cuts=frame.starts[1:], cta=frame.cta_t, marks=list(_fx.SFX_MARKS), hook_end=HOOK_END)
 
+
+
+# ---------- BIT, o robô explicador (2º personagem, desde 30/11) ----------
+# Ele aparece quando a narração (ou a fala dele) explica um termo técnico: entra pulando no canto,
+# com um balão "TERMO = definição curta". Use bit_pose para colocá-lo como ator num plano.
+from sidekick import bit as _bit
+
+def bit_pose(im, expr, x, y, size, T, rot=0.0, alpha=1.0):
+    blink = ((T + x * 0.0017) % 2.7) < 0.1
+    spr = _bit(expr, int(round(size / 10) * 10), blink)
+    if abs(rot) > 0.5: spr = spr.rotate(rot, resample=Image.BICUBIC, expand=True)
+    bob = 8 * math.sin(T * 4.2 + x * 0.01)
+    paste_c(im, spr, x, y + bob, alpha)
+    if size >= 1000: _fx.mark("close", T)
+
+def _bubble(termo, definicao, w=760):
+    f1, f2 = font(54), font(46); d0 = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
+    words, lines, cur = definicao.split(), [], ""
+    for wd in words:
+        t = (cur + " " + wd).strip()
+        if d0.textlength(t, font=f2) > w - 80 and cur: lines.append(cur); cur = wd
+        else: cur = t
+    if cur: lines.append(cur)
+    h = 120 + 58 * len(lines)
+    lay = Image.new("RGBA", (w + 20, h + 70), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    d.rounded_rectangle([10, 10, 10 + w, 10 + h], 36, fill=(20, 30, 50, 240), outline=(90, 220, 230), width=7)
+    d.polygon([(w - 140, 10 + h - 4), (w - 60, 10 + h - 4), (w - 40, h + 64)], fill=(20, 30, 50, 240))
+    d.line([(w - 140, 10 + h - 2), (w - 40, h + 64), (w - 60, 10 + h - 2)], fill=(90, 220, 230), width=7)
+    d.text((44, 50), termo.upper(), font=f1, fill=(120, 255, 200), anchor="lm")
+    for k, ln in enumerate(lines): d.text((44, 112 + k * 58), ln, font=f2, fill=(255, 255, 255), anchor="lm")
+    return lay
+
+_BUB = {}
+def explica(im, T, t0, termo, definicao, dur=3.2, x=840, y=1290, size=400):
+    """Bit entra no canto (x, y) e mostra o balão com o termo e a definição, de t0 até t0+dur.
+    O balão fica acima dele (sem cobrir a legenda, que fica em y≈1560)."""
+    if T < t0 - 0.05 or T > t0 + dur + 0.35: return
+    k_in = ease_out_back(clamp((T - t0) / 0.4)); k_out = 1 - ease(clamp((T - t0 - dur) / 0.35))
+    a = clamp(min(k_in * 3, 1) * k_out)
+    if a <= 0: return
+    SFX.append(("tick", round(t0, 2)))
+    bit_pose(im, "explicando", x, y + 300 * (1 - k_in), size * max(0.3, k_out), T, alpha=a)
+    key = (termo, definicao)
+    if key not in _BUB: _BUB[key] = _bubble(termo, definicao)
+    b = _BUB[key]; e = ease_out_back(clamp((T - t0 - 0.15) / 0.4))
+    paste_c(im, b, min(W - b.width / 2 - 20, max(b.width / 2 + 20, x - 160)), y - size * 0.28 - b.height / 2, a * clamp(e * 3), max(0.05, e) * k_out)
+
+def pedido(im, T, t0, handle, dur=4.0, y=330):
+    """selo 'Pedido de @fulano' no começo do vídeo, quando o tema veio de um comentário."""
+    if not (t0 <= T <= t0 + dur): return
+    k = ease_out_back(clamp((T - t0) / 0.4)) * (1 - ease(clamp((T - t0 - dur + 0.3) / 0.3)))
+    pill(im, f"Pedido de {handle}", W / 2, y, "w", k, 50)

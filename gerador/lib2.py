@@ -145,8 +145,12 @@ def cta_card(im, T, t0, word):
     lay = Image.new("RGBA", (cw + 60, ch + 60), (0, 0, 0, 0)); dl = ImageDraw.Draw(lay)
     dl.rounded_rectangle([30, 36, 30 + cw, 36 + ch], 46, fill=(0, 0, 0, 120))
     dl.rounded_rectangle([30, 30, 30 + cw, 30 + ch], 46, fill=(255, 210, 40), outline=(255, 255, 255), width=7)
-    dl.text((30 + cw / 2, 30 + ch * 0.30), "COMENTE", font=font(84), fill=(20, 20, 20), anchor="mm")
-    dl.text((30 + cw / 2, 30 + ch * 0.68), f"“{word}”", font=font(128), fill=(20, 20, 20), anchor="mm")
+    if word:   # formato antigo: COMENTE "PALAVRA"
+        dl.text((30 + cw / 2, 30 + ch * 0.30), "COMENTE", font=font(84), fill=(20, 20, 20), anchor="mm")
+        dl.text((30 + cw / 2, 30 + ch * 0.68), f"“{word}”", font=font(128), fill=(20, 20, 20), anchor="mm")
+    else:      # desde 30/11: pergunta qual o próximo tema
+        dl.text((30 + cw / 2, 30 + ch * 0.32), "COMENTA O", font=font(96), fill=(20, 20, 20), anchor="mm")
+        dl.text((30 + cw / 2, 30 + ch * 0.70), "PRÓXIMO TEMA!", font=font(104), fill=(20, 20, 20), anchor="mm")
     pul = 1 + 0.035 * math.sin(T * 6)
     paste_c(im, lay, W / 2, 1180, clamp((T - t0) / 0.25), max(0.05, k) * pul)
     for i in range(10):

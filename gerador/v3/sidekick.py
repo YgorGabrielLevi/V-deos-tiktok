@@ -1,4 +1,4 @@
-# sidekick.py — opções do 2º personagem (o "explicador") no mesmo traço do mascote:
+# sidekick.py — 2º personagem da série: BIT, o robô explicador (escolhido em 30/11). Opções desenhadas (o "explicador") no mesmo traço do mascote:
 # contorno escuro grosso, corpo redondo com luz/sombra, bochechas, olhos grandes.
 #   atomo(size)  — "Prof. Átomo": bolinha roxa de óculos, jaleco e antena de átomo
 #   robo(size)   — "Bit": robozinho ciano com rosto em tela e antena com luz
@@ -73,24 +73,53 @@ def _draw_atomo(S):
         d.ellipse([fx - R * 0.24, cy + R * 0.88, fx + R * 0.24, cy + R * 1.08], fill=PUR_D, outline=INK, width=lw)
     return im
 
-def _draw_robo(S):
+def _draw_robo(S, expr="explicando", blink=False):
+    """Bit, o robô explicador. expr: explicando | feliz | alerta | pensando."""
     im = _base(S); d = ImageDraw.Draw(im)
     cx, cy, R = S * 0.5, S * 0.58, S * 0.3; lw = max(4, int(S * 0.016))
     CY, CY_D = (90, 220, 230), (50, 170, 190)
+    lamp = (255, 90, 90) if expr != "feliz" else (120, 255, 160)
     d.line([cx, cy - R * 0.95, cx, cy - R * 1.3], fill=INK, width=int(lw * 1.4))
-    d.ellipse([cx - R * 0.12, cy - R * 1.45, cx + R * 0.12, cy - R * 1.2], fill=(255, 90, 90), outline=INK, width=lw)
+    d.ellipse([cx - R * 0.12, cy - R * 1.45, cx + R * 0.12, cy - R * 1.2], fill=lamp, outline=INK, width=lw)
+    if expr == "feliz":   # braços para cima
+        for sgn in (-1, 1):
+            d.line([cx + sgn * R * 0.9, cy, cx + sgn * R * 1.3, cy - R * 0.6], fill=INK, width=int(lw * 2.6))
+            d.line([cx + sgn * R * 0.9, cy, cx + sgn * R * 1.3, cy - R * 0.6], fill=CY, width=int(lw * 1.2))
+            d.ellipse([cx + sgn * R * 1.3 - R * 0.13, cy - R * 0.73, cx + sgn * R * 1.3 + R * 0.13, cy - R * 0.47], fill=CY, outline=INK, width=lw)
     for sgn in (-1, 1):  # orelhas/parafusos
         d.rounded_rectangle([cx + sgn * R * 1.0 - R * 0.12, cy - R * 0.35, cx + sgn * R * 1.0 + R * 0.12, cy + R * 0.15], int(R * 0.06), fill=CY_D, outline=INK, width=lw)
     d.rounded_rectangle([cx - R, cy - R * 0.95, cx + R, cy + R], int(R * 0.45), fill=CY_D, outline=INK, width=lw)
     d.rounded_rectangle([cx - R * 0.94, cy - R * 0.92, cx + R * 0.86, cy + R * 0.8], int(R * 0.4), fill=CY)
+    d.rounded_rectangle([cx - R * 0.8, cy - R * 0.88, cx - R * 0.3, cy - R * 0.72], int(R * 0.08), fill=(170, 245, 250))
     d.rounded_rectangle([cx - R, cy - R * 0.95, cx + R, cy + R], int(R * 0.45), outline=INK, width=lw)
     # tela do rosto
     d.rounded_rectangle([cx - R * 0.72, cy - R * 0.62, cx + R * 0.72, cy + R * 0.42], int(R * 0.22), fill=(20, 30, 50), outline=INK, width=lw)
-    g = (120, 255, 200); ey = cy - R * 0.2
-    for sgn in (-1, 1): d.rounded_rectangle([cx + sgn * R * 0.32 - R * 0.11, ey - R * 0.17, cx + sgn * R * 0.32 + R * 0.11, ey + R * 0.17], int(R * 0.06), fill=g)
-    d.arc([cx - R * 0.22, cy - R * 0.05, cx + R * 0.22, cy + R * 0.25], 20, 160, fill=g, width=int(lw * 1.3))
+    g = (120, 255, 200); ey = cy - R * 0.2; W2 = int(lw * 1.4)
+    if blink and expr in ("explicando", "pensando"):
+        for sgn in (-1, 1): d.line([cx + sgn * R * 0.32 - R * 0.11, ey, cx + sgn * R * 0.32 + R * 0.11, ey], fill=g, width=W2)
+    elif expr == "feliz":
+        for sgn in (-1, 1): d.arc([cx + sgn * R * 0.32 - R * 0.13, ey - R * 0.1, cx + sgn * R * 0.32 + R * 0.13, ey + R * 0.16], 200, 340, fill=g, width=W2)
+    elif expr == "alerta":
+        g = (255, 210, 80)
+        for sgn in (-1, 1): d.ellipse([cx + sgn * R * 0.32 - R * 0.14, ey - R * 0.17, cx + sgn * R * 0.32 + R * 0.14, ey + R * 0.17], fill=g)
+    elif expr == "pensando":
+        for sgn in (-1, 1): d.rounded_rectangle([cx + sgn * R * 0.32 - R * 0.11, ey - R * 0.06, cx + sgn * R * 0.32 + R * 0.11, ey + R * 0.1], int(R * 0.04), fill=g)
+    else:
+        for sgn in (-1, 1): d.rounded_rectangle([cx + sgn * R * 0.32 - R * 0.11, ey - R * 0.17, cx + sgn * R * 0.32 + R * 0.11, ey + R * 0.17], int(R * 0.06), fill=g)
+    if expr == "alerta":
+        d.ellipse([cx - R * 0.1, cy + R * 0.02, cx + R * 0.1, cy + R * 0.28], outline=g, width=W2)
+    elif expr == "pensando":
+        d.line([cx - R * 0.18, cy + R * 0.15, cx + R * 0.18, cy + R * 0.12], fill=g, width=W2)
+        for k in range(3): d.ellipse([cx + R * (0.55 + k * 0.2), cy - R * (1.0 + k * 0.22), cx + R * (0.65 + k * 0.24), cy - R * (0.9 + k * 0.18)], fill=WHITE, outline=INK, width=max(2, lw // 2))
+    else:
+        d.arc([cx - R * 0.22, cy - R * 0.05, cx + R * 0.22, cy + R * 0.25], 20, 160, fill=g, width=W2)
     _blush(im, cx, cy + R * 0.58, R * 0.5, R * 0.14); d = ImageDraw.Draw(im)
-    _finger(d, cx + R * 0.95, cy + R * 0.05, R, CY, lw)
+    if expr == "explicando":
+        _finger(d, cx + R * 0.95, cy + R * 0.05, R * 1.3, CY, lw)
+    elif expr == "alerta":
+        for sgn in (-1, 1): d.ellipse([cx + sgn * R * 1.05 - R * 0.15, cy + R * 0.2, cx + sgn * R * 1.05 + R * 0.15, cy + R * 0.5], fill=CY, outline=INK, width=lw)
+    elif expr == "pensando":
+        d.ellipse([cx + R * 0.35, cy + R * 0.55, cx + R * 0.65, cy + R * 0.85], fill=CY, outline=INK, width=lw)
     for sgn in (-1, 1):
         fx = cx + sgn * R * 0.4
         d.rounded_rectangle([fx - R * 0.22, cy + R * 0.92, fx + R * 0.22, cy + R * 1.1], int(R * 0.06), fill=CY_D, outline=INK, width=lw)
@@ -133,5 +162,12 @@ def _get(name, fn, size):
     if (name, size) not in _C: _C[(name, size)] = fn(size * 2).resize((size, size), Image.LANCZOS)
     return _C[(name, size)]
 def atomo(size=600): return _get("atomo", _draw_atomo, size)
-def robo(size=600): return _get("robo", _draw_robo, size)
+def robo(size=600): return bit("explicando", size)
+
+BIT_EXPRS = ("explicando", "feliz", "alerta", "pensando")
+def bit(expr="explicando", size=600, blink=False):
+    """Bit, o 2º personagem fixo da série (escolhido em 30/11): explica os termos técnicos."""
+    k = ("bit", expr, size, blink)
+    if k not in _C: _C[k] = _draw_robo(size * 2, expr, blink).resize((size, size), Image.LANCZOS)
+    return _C[k]
 def coruja(size=600): return _get("coruja", _draw_coruja, size)
