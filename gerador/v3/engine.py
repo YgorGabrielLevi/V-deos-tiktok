@@ -173,11 +173,18 @@ def cta_mascot(im, T, t0):
     sc = max(0.05, ease_out_back(k)) * (1 + 0.03 * math.sin(T * 6))
     paste_c(im, mascot("feliz", 460), W / 2, 790 - 18 * abs(math.sin(T * 4)), clamp(k * 3), sc)
 
-def thumb(title, out="capa.png", expr="choque"):
-    """Capa em série para o YouTube (campo Miniatura) e o TikTok: fundo roxo, 2 linhas, mascote."""
+def thumb(title, out="capa.png", expr="choque", art=None):
+    """Capa em série para o YouTube (campo Miniatura) e o TikTok: fundo roxo, 2 linhas, mascote.
+    art(im): desenha a CENA DO VÍDEO na capa (desde 30/11, obrigatório): o mascote interagindo com o
+    elemento do tema, como uma prévia do que acontece no vídeo (ex.: sendo sugado pelo buraco negro).
+    Mantém fundo roxo, título branco/amarelo e selo — só a cena muda de vídeo para vídeo."""
     im = series_bg().copy()
-    title_block(im, split_title(title), y0=250, sz=132)
-    paste_c(im, mascot(expr, 1280), W / 2, 1180)
+    if art is not None:
+        art(im)
+        title_block(im, split_title(title), y0=180, sz=132)
+    else:
+        title_block(im, split_title(title), y0=250, sz=132)
+        paste_c(im, mascot(expr, 1280), W / 2, 1180)
     d = ImageDraw.Draw(im)
     d.rounded_rectangle([W / 2 - 300, 1740, W / 2 + 300, 1830], 40, fill=(15, 8, 30, 220), outline=HL, width=5)
     d.text((W / 2, 1785), "E SE...? CIÊNCIA", font=font(52), fill=HL, anchor="mm")

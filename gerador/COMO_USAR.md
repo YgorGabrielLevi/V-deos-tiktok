@@ -30,8 +30,11 @@ Passos:
 - Abertura automática: nos primeiros 2,3 s o quadro 0 mostra o mascote em choque enchendo a tela e o
   título em 2 linhas (`make_frame(..., HOOK=("LINHA 1", "LINHA 2"))`; sem HOOK, divide o TÍTULO).
 - Final: o mascote comemora acima do cartão COMENTE "<palavra>".
-- Capa em série: `thumb("E SE ... ?", "capa.png")` — mesmo fundo roxo, 2 linhas, mascote em choque.
+- Capa em série: `thumb("E SE ... ?", "capa.png", art=cena)` — mesmo fundo roxo, título em 2 linhas e selo.
   Suba no campo Miniatura do YouTube Studio e use como capa no TikTok.
+- **Regra (30/11, pedido do Gabriel): toda capa tem um elemento do vídeo.** `art(im)` desenha o mascote
+  interagindo com o tema, como uma prévia do que vai acontecer (ex.: sendo sugado pelo buraco negro, esticado,
+  com riscos de movimento). Nunca deixar as capas todas iguais. Modelo: `v3/exemplos/capa_buraco_negro.py`.
 
 ## Regras de postagem (guia "Como postar Shorts feitos com IA", Matheus Celtic)
 - YouTube: título começa com "E se", até 50 caracteres, uma palavra em MAIÚSCULA, sem hashtag;
