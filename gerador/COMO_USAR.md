@@ -83,3 +83,9 @@ chame `fx.mark("tipo", T)` na cena e trate o tipo em `_sound_core`.
   comparação chocante; e estruturas (história contínua, linha do tempo minuto/hora/dia, "3 coisas que aconteceriam").
   Anotar no doc temas_usados qual abertura/estrutura foi usada para não repetir em dias seguidos.
 - Prévia aprovada: `v3/exemplos/bit_demo.py`.
+- **Print do comentário** (desde 01/12, pedido do Gabriel): durante a fala do Bit que agradece quem pediu, mostre o
+  recorte real do comentário com `comentario(im, T, t0, "print_comentario.png")` (moldura branca, pulinho, sombra).
+  Como tirar: no navegador do app, abra o comentário no TikTok Studio/YouTube Studio, rode
+  `document.body.style.zoom='200%'`, role até ele, use computer `zoom` na região só com o @ e o TEXTO (sem a foto de
+  perfil — pode ser menor de idade), volte o zoom para '100%'. O arquivo do print fica no caminho que o resultado da
+  ferramenta mostra ("source: .../tool-results/...jpg"); recorte com PIL se precisar. Prévia: `v3/exemplos/print_demo.py`.

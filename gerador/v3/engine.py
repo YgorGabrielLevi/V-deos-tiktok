@@ -450,3 +450,31 @@ def pedido(im, T, t0, handle, dur=4.0, y=330):
     if not (t0 <= T <= t0 + dur): return
     k = ease_out_back(clamp((T - t0) / 0.4)) * (1 - ease(clamp((T - t0 - dur + 0.3) / 0.3)))
     pill(im, f"Pedido de {handle}", W / 2, y, "w", k, 50)
+
+# ---------- print do comentário de quem pediu o tema (desde 01/12) ----------
+# Recorte do comentário real (print do TikTok Studio / YouTube Studio; só @ e texto, SEM foto de perfil).
+# Entra com pulinho, moldura branca e sombra; ampliado com LANCZOS para ficar legível.
+_PRINT = {}
+def comentario(im, T, t0, path, dur=3.5, x=W / 2, y=560, width=900):
+    if not (t0 - 0.05 <= T <= t0 + dur + 0.3): return
+    if path not in _PRINT:
+        src = Image.open(path).convert("RGBA")
+        s = width / src.width
+        src = src.resize((int(src.width * s), int(src.height * s)), Image.LANCZOS)
+        pad = 18; card = Image.new("RGBA", (src.width + 2 * pad, src.height + 2 * pad), (0, 0, 0, 0))
+        dc = ImageDraw.Draw(card); dc.rounded_rectangle([0, 0, card.width - 1, card.height - 1], 28, fill=(255, 255, 255, 255))
+        m = Image.new("L", src.size, 0); ImageDraw.Draw(m).rounded_rectangle([0, 0, src.width - 1, src.height - 1], 18, fill=255)
+        card.paste(src, (pad, pad), m)
+        _PRINT[path] = card
+    card = _PRINT[path]
+    k_in = ease_out_back(clamp((T - t0) / 0.45)); k_out = 1 - ease(clamp((T - t0 - dur) / 0.3))
+    a = clamp(min(1, (T - t0) * 4) * k_out)
+    if a <= 0: return
+    SFX.append(("tick", round(t0, 2)))
+    rot = card.rotate(-3 + 1.2 * math.sin(T * 2), resample=Image.BICUBIC, expand=True)
+    sh = Image.new("RGBA", rot.size, (0, 0, 0, 0)); sh.putalpha(rot.getchannel("A").point(lambda v: int(v * 0.45 * a)))
+    sc = max(0.05, k_in) * k_out
+    if sc > 0.06:
+        shs = sh.resize((max(1, int(sh.width * sc)), max(1, int(sh.height * sc)))).filter(ImageFilter.GaussianBlur(14))
+        im.alpha_composite(shs, (int(x - shs.width / 2 + 16), int(y - shs.height / 2 + 24)))
+    paste_c(im, rot, x, y, a, sc)
