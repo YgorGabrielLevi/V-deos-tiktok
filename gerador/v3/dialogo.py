@@ -1,4 +1,4 @@
-# dialogo.py — junta a narração (voz da Ana) e as falas do BIT (voz do Luiz) num só narr.mp3 + stt.json.
+# dialogo.py — junta a narração (voz da Ana) e as falas do BIT (voz do Stitchu) num só narr.mp3 + stt.json.
 # No script.py, as falas do Bit são parágrafos que começam com "BIT: ".
 # A voz da Ana é gerada com os parágrafos normais e a do Bit com os parágrafos "BIT:" (sem o prefixo),
 # cada uma numa geração só (separando parágrafos por linha em branco), e cada uma transcrita (0 crédito).

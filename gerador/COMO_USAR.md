@@ -66,9 +66,9 @@ chame `fx.mark("tipo", T)` na cena e trate o tipo em `_sound_core`.
 
 ## BIT, aberturas variadas e "pedido de @" (desde 30/11, pedidos do Gabriel)
 - **Bit** (`v3/sidekick.py`, `bit(expr, size)`; expressões explicando/feliz/alerta/pensando): robozinho ciano que
-  EXPLICA os termos técnicos. Fala com a voz **Luiz** (ElevenLabs voice_id `td1pAqucJKi0fIG1UBXD`); a narradora
+  EXPLICA os termos técnicos. Fala com a voz **Stitchu** (ElevenLabs voice_id `IGmfzACCDHYu8YfQJuVi`, masculina jovem e caricata, escolhida pelo Gabriel); a narradora
   continua com a Ana (`ORgG8rwdAiMYRug8RJwR`). No script.py, falas do Bit são parágrafos que começam com `BIT: `
-  (1 a 3 por vídeo, curtas). Gere 2 vozes (uma geração cada: Ana com os parágrafos normais, Luiz com os do Bit,
+  (1 a 3 por vídeo, curtas). Gere 2 vozes (uma geração cada: Ana com os parágrafos normais, Stitchu com os do Bit,
   separados por linha em branco), transcreva as duas (0 crédito) e junte com
   `python3 ../dialogo.py ana.mp3 stt_ana.json bit.mp3 stt_bit.json` → narr.mp3, stt.json, bit_paras.json;
   depois `align_stt.py` normal (ele lê bit_paras.json; no engine fica `BIT_P`).
