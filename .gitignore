@@ -1,2 +1,8 @@
 gerador/v3/__pycache__/
 __pycache__/
+# pastas de trabalho dos vídeos: áudios, partes e prévias ficam fora do repositório
+gerador/v3/*/*.mp3
+gerador/v3/*/*.mp4
+gerador/v3/*/*.m4a
+gerador/v3/*/*.png
+gerador/v3/*/l.txt
