@@ -96,6 +96,10 @@ chame `fx.mark("tipo", T)` na cena e trate o tipo em `_sound_core`.
   mascote (menor, no canto, reagindo ou apontando para o elemento do tema) — use `bit_pose` ou `paste_c(im, bit(expr, size), x, y)`.
 
 ## Visual caprichado: `v3/art.py` (desde 01/12, pedido do Gabriel: "menos polígono, mais imagem")
+- **REGRA FIXA (Gabriel, 01/12): todo vídeo daqui pra frente mantém esse padrão de animação (o do meteoro) e tenta
+  ficar um pouco melhor a cada vídeo.** A cada vídeo, crie pelo menos 1 sprite novo caprichado para o tema (em numpy
+  ou com `ss`) e guarde em `art.py` para reaproveitar; olhe os quadros de teste procurando o que ainda parece
+  "polígono cru" e refaça antes do render.
 - Nada de polígonos crus nem triângulos esticados. Use os sprites de `art.py`: `meteor_hd` (fogo com turbulência,
   rocha com crateras, frente em brasa, faíscas), `rock_hd(cold=True)` (asteroide), `big_wave` (onda quebrando com tubo,
   espuma e respingos), `crater_scene` (relevo e lava em numpy), `sauropod` e `palm` (silhuetas lisas com textura e luz de
