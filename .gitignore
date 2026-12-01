@@ -6,3 +6,4 @@ gerador/v3/*/*.mp4
 gerador/v3/*/*.m4a
 gerador/v3/*/*.png
 gerador/v3/*/l.txt
+gerador/v3/*/*.raw
