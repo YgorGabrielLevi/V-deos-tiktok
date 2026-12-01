@@ -31,58 +31,11 @@ def panel2(im, T, t0, lines, x=540, y=760, col=(70, 255, 140), sz=360):
     paste_c(im, lay.rotate(3 * math.sin(T * 1.2), resample=Image.BICUBIC, expand=True), x, y, clamp((T - t0) * 4), max(0.05, e))
 
 # ---------- a rocha e o meteoro (do teste aprovado) ----------
-_ROCK = {}
-def rock(r, seed=4):
-    if r not in _ROCK:
-        s = 4 * r; yy, xx = np.mgrid[0:s, 0:s].astype(np.float32)
-        nx, ny = (xx - s / 2) / (2 * r), (yy - s / 2) / (2 * r)
-        n = fbm(s, s, 5, seed, base=5); rr = np.sqrt(nx ** 2 + ny ** 2) * (1 + 0.12 * (n - 0.5))
-        nz = np.sqrt(np.clip(1 - rr ** 2, 0, 1)); light = np.clip(-0.5 * nx - 0.5 * ny + 0.7 * nz, 0, 1)
-        col = colormap(n, [(0, (60, 45, 40)), (0.5, (110, 85, 70)), (1, (160, 130, 105))]) * (0.25 + 0.9 * light[..., None])
-        hot = (np.clip((rr - 0.72) / 0.28, 0, 1) * np.clip((nx + 0.35) / 0.5, 0, 1))[..., None]
-        col = col * (1 - hot) + np.array([255, 150, 50]) * hot
-        img = np.zeros((s, s, 4), np.uint8); img[..., :3] = np.clip(col, 0, 255)
-        img[..., 3] = (np.clip((1 - rr) * 2 * r / 2, 0, 1) * 255).astype(np.uint8)
-        _ROCK[r] = Image.fromarray(img, "RGBA").resize((2 * r, 2 * r), Image.LANCZOS)
-    return _ROCK[r]
-
-_COLD = {}
-def cold_rock(r):                     # asteroide frio (sem brasa), para o plano do Bit
-    if r not in _COLD:
-        s = 4 * r; yy, xx = np.mgrid[0:s, 0:s].astype(np.float32)
-        nx, ny = (xx - s / 2) / (2 * r), (yy - s / 2) / (2 * r)
-        n = fbm(s, s, 5, 9, base=5); rr = np.sqrt((nx * 1.25) ** 2 + ny ** 2) * (1 + 0.14 * (n - 0.5))
-        nz = np.sqrt(np.clip(1 - rr ** 2, 0, 1)); light = np.clip(-0.6 * nx - 0.4 * ny + 0.7 * nz, 0, 1)
-        col = colormap(n, [(0, (55, 50, 55)), (0.5, (105, 95, 95)), (1, (150, 140, 130))]) * (0.2 + 0.95 * light[..., None])
-        img = np.zeros((s, s, 4), np.uint8); img[..., :3] = np.clip(col, 0, 255)
-        img[..., 3] = (np.clip((1 - rr) * r, 0, 1) * 255).astype(np.uint8)
-        _COLD[r] = Image.fromarray(img, "RGBA").resize((2 * r, 2 * r), Image.LANCZOS)
-    return _COLD[r]
-
-def meteor(im, x, y, r, T, ang=35, hot=0.0):
-    """ang = direção da CAUDA (para trás do movimento)."""
-    r = r10(r)
-    tail = Image.new("RGBA", im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(tail)
-    dx, dy = math.cos(math.radians(ang)), -math.sin(math.radians(ang))
-    for k, (wd, c) in enumerate([(2.2, (255, 90, 30, 90)), (1.5, (255, 160, 60, 140)), (0.8, (255, 240, 200, 200))]):
-        L = r * (7 + 0.5 * math.sin(T * 20 + k))
-        d.polygon([(x - dy * r * wd * 0.5, y + dx * r * wd * 0.5), (x + dy * r * wd * 0.5, y - dx * r * wd * 0.5), (x + dx * L, y + dy * L)], fill=c)
-    im.alpha_composite(tail.filter(ImageFilter.GaussianBlur(r * 0.25)))
-    paste_c(im, rad(r * 2.4, (255, 170, 80), 0.8, 1.5), x, y)
-    paste_c(im, rock(r).rotate(T * 40, resample=Image.BICUBIC), x, y)
-    if hot > 0: paste_c(im, rad(r * 1.6, (255, 250, 230), 1.0, 1.2), x, y, hot)
-
-def fireball(im, x, y, r, T, ang=60):
-    """bolinha de rocha derretida caindo (cauda para cima-direita)."""
-    dx, dy = math.cos(math.radians(ang)), -math.sin(math.radians(ang))
-    d = ImageDraw.Draw(im)
-    for k in range(6):
-        t = k / 6; rr = r * (1 - t * 0.8)
-        cx, cy = x + dx * r * 3.2 * t, y + dy * r * 3.2 * t
-        c = (255, int(220 - 140 * t), int(120 - 100 * t), int(230 * (1 - t)))
-        d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=c)
-    paste_c(im, rad(r * 2.2, (255, 140, 40), 0.7, 1.6), x, y)
-    d.ellipse([x - r * 0.6, y - r * 0.6, x + r * 0.6, y + r * 0.6], fill=(255, 250, 220))
+# ---------- meteoro e rochas (versão caprichada: art.py) ----------
+from art import meteor_hd, rock_hd, sauropod, palm, big_wave, crater_scene, bomb_icon, plant_hd, dart_ship, glow, paste_at
+def meteor(im, x, y, r, T, ang=35, hot=0.0): meteor_hd(im, x, y, r, T, ang, hot)
+def cold_rock(r): return rock_hd(r10(r), 9, hot=False, cold=True)
+def fireball(im, x, y, r, T, ang=60): meteor_hd(im, x, y, r, T, ang, 0.85, embers=False, seed=int(x) % 5)
 
 # ---------- cenários ----------
 def skyline(d, y, col=(14, 10, 26), lit=0.5, seed=3):
@@ -114,57 +67,6 @@ def dust_layer(seed=1):
 
 def ground(d, y, col=(40, 25, 30)):
     d.rectangle([0, y, W, H], fill=col)
-
-def bomb(d, x, y, s, col=(40, 40, 50)):
-    d.ellipse([x - s, y - s, x + s, y + s], fill=col, outline=(120, 120, 140), width=max(2, int(s * 0.12)))
-    d.rectangle([x - s * 0.3, y - s * 1.25, x + s * 0.3, y - s * 0.85], fill=(90, 90, 100))
-    d.line([x, y - s * 1.25, x + s * 0.4, y - s * 1.7], fill=(200, 170, 120), width=max(2, int(s * 0.12)))
-    d.ellipse([x + s * 0.3, y - s * 1.85, x + s * 0.6, y - s * 1.55], fill=(255, 200, 60))
-
-def wave_layer(im, T, t0, base, amp, col=(30, 110, 190)):
-    d = ImageDraw.Draw(im)
-    for k, (c, off) in enumerate([((20, 70, 140), 0), (col, 60), ((90, 180, 230), 130)]):
-        pts = [(0, H)]
-        for x in range(0, W + 21, 20):
-            pts.append((x, base + off - amp * (1 - k * 0.25) * math.exp(-((x - 350 - 80 * (T - t0)) / 380) ** 2) - 25 * math.sin(x / 60 + T * 3 + k)))
-        pts.append((W, H)); d.polygon(pts, fill=c)
-    for j in range(40):
-        x = (j * 53 + T * 120) % W
-        y = base - amp * math.exp(-((x - 350 - 80 * (T - t0)) / 380) ** 2) - 10
-        d.ellipse([x - 14, y - 10, x + 14, y + 10], fill=(235, 250, 255, 200))
-
-def spacecraft(d, x, y, s, T):
-    d.rectangle([x - 180 * s, y - 30 * s, x - 60 * s, y + 30 * s], fill=(60, 90, 160), outline=(150, 190, 255), width=3)
-    d.rectangle([x + 60 * s, y - 30 * s, x + 180 * s, y + 30 * s], fill=(60, 90, 160), outline=(150, 190, 255), width=3)
-    for k in range(1, 4):
-        d.line([x - 180 * s + k * 30 * s, y - 30 * s, x - 180 * s + k * 30 * s, y + 30 * s], fill=(150, 190, 255), width=2)
-        d.line([x + 60 * s + k * 30 * s, y - 30 * s, x + 60 * s + k * 30 * s, y + 30 * s], fill=(150, 190, 255), width=2)
-    d.line([x - 60 * s, y, x + 60 * s, y], fill=(180, 180, 190), width=int(8 * s))
-    d.rounded_rectangle([x - 50 * s, y - 55 * s, x + 50 * s, y + 55 * s], int(10 * s), fill=(220, 200, 120), outline=(255, 240, 180), width=3)
-    d.ellipse([x - 22 * s, y - 22 * s, x + 22 * s, y + 22 * s], fill=(40, 40, 60), outline=(255, 255, 255), width=3)
-    if math.sin(T * 10) > 0: d.ellipse([x - 8 * s, y - 75 * s, x + 8 * s, y - 59 * s], fill=(255, 80, 80))
-
-def dino(d, x, y, s, col=(25, 15, 30)):
-    d.ellipse([x - 160 * s, y - 90 * s, x + 160 * s, y + 70 * s], fill=col)
-    d.line([x + 110 * s, y - 40 * s, x + 220 * s, y - 260 * s], fill=col, width=int(55 * s))
-    d.ellipse([x + 190 * s, y - 300 * s, x + 290 * s, y - 240 * s], fill=col)
-    d.polygon([(x - 140 * s, y - 40 * s), (x - 420 * s, y + 20 * s), (x - 140 * s, y + 40 * s)], fill=col)
-    for lx in (-110, -40, 50, 110):
-        d.rectangle([x + lx * s - 20 * s, y + 20 * s, x + lx * s + 20 * s, y + 160 * s], fill=col)
-
-def plant(d, x, y, s, wilt, T):
-    g = (int(lerp(70, 140, wilt)), int(lerp(200, 110, wilt)), int(lerp(80, 50, wilt)))
-    pts = []
-    for k in range(13):
-        t = k / 12; a = wilt * 1.6 * t ** 2
-        pts.append((x + 160 * s * math.sin(a) + 4 * math.sin(T * 2), y - 380 * s * t + 140 * s * (1 - math.cos(a)) * t))
-    d.line(pts, fill=g, width=int(18 * s))
-    for k in (4, 7, 10):
-        px, py = pts[k]; ang = -0.5 - wilt * 1.2
-        for sg in (-1, 1):
-            ex, ey = px + sg * 90 * s * math.cos(ang * sg), py + 50 * s * math.sin(ang) + wilt * 60 * s
-            d.polygon([(px, py), ((px + ex) / 2, (py + ey) / 2 - 30 * s), (ex, ey), ((px + ex) / 2, (py + ey) / 2 + 20 * s)], fill=g)
-    d.rectangle([x - 90 * s, y, x + 90 * s, y + 120 * s], fill=(150, 80, 50))
 
 # ---------- CAPA / ABERTURA: o meteoro chegando, mascote em choque e o Bit apontando ----------
 def cena(im):
@@ -240,27 +142,29 @@ def aberto_impacto(im, T, t0):               # ABERTO: o clarão e a onda de cho
 
 def objeto_bombas(im, T, t0):                # OBJETO: um bilhão de bombas atômicas
     im.alpha_composite(nebula(30, [(0, (10, 5, 5)), (0.6, (60, 20, 15)), (1, (150, 60, 30))]))
+    b = bomb_icon(130)
     for j in range(24):
-        x, y = 190 + (j % 6) * 140, 620 + (j // 6) * 150
-        def draw(dd, lay, x=x, y=y): bomb(dd, x, y, 46)
-        pop(im, T, t0 + 0.04 * j, draw, (x, y), shadow=False)
+        x, y = 190 + (j % 6) * 140, 640 + (j // 6) * 150
+        e = ease_out_back(clamp((T - t0 - 0.04 * j) / 0.4))
+        if e > 0.02: paste_c(im, b, x, y + 6 * math.sin(T * 3 + j), clamp(e * 2), max(0.05, e))
     counter(im, T, t0 + 0.1, 1, br, 540, 380, 190, 0.4, suffix=" BILHÃO")
     pose(im, "nervoso", 540, 1300, 300, T, shake=2)
 
-def aberto_cratera(im, T, t0):               # ABERTO: a cratera de 180 km
-    im.alpha_composite(sky((30, 10, 30), (180, 70, 50)))
-    st = strata().crop((0, 0, W, H - 900)); im.alpha_composite(st, (0, 900))
-    d = ImageDraw.Draw(im)
-    d.chord([60, 640, 1020, 1300], 0, 180, fill=(30, 12, 12))
-    paste_c(im, rad(380, (255, 110, 40), 0.7, 1.4), 540, 1080)
-    d = ImageDraw.Draw(im); d.arc([60, 640, 1020, 1300], 0, 180, fill=(255, 130, 50), width=12)
-    k = ease_out(clamp((T - w("180") + 0.3) / 0.8))
+def aberto_cratera(im, T, t0):               # ABERTO: a cratera de 180 km (relevo e lava em numpy)
+    im.alpha_composite(crater_scene())
+    paste_c(im, rad(300, (255, 140, 50), 0.45 + 0.15 * math.sin(T * 3), 1.4), 540, 1150)
+    rnd = random.Random(5)
+    for j in range(8):                                           # fumaça subindo da cratera
+        ph = (T * 0.25 + j / 8) % 1
+        g = glow(90 + 120 * ph, (90, 70, 70), 0.45 * (1 - ph), 1.3)
+        paste_at(im, g, 540 + rnd.uniform(-220, 220) + 60 * ph - g.width / 2, 1120 - 650 * ph - g.height / 2)
+    d = ImageDraw.Draw(im); k = ease_out(clamp((T - w("180") + 0.3) / 0.8))
     if k > 0:
-        d.line([100, 660, 100 + 880 * k, 660], fill=HL, width=10)
-        for x in (100, 100 + 880 * k): d.line([x, 620, x, 700], fill=HL, width=8)
-    counter(im, T, w("180") - 0.2, 180, br, 540, 500, 170, 0.8, suffix=" km")
-    pose(im, "choque", 860, 840, 200, T, shake=2)
-    heat_haze(im, T, 900, 1400, 4)
+        d.line([70, 900, 70 + 940 * k, 900], fill=HL, width=10)
+        for x in (70, 70 + 940 * k): d.line([x, 860, x, 940], fill=HL, width=8)
+    counter(im, T, w("180") - 0.2, 180, br, 540, 520, 170, 0.8, suffix=" km")
+    pose(im, "choque", 900, 1420, 200, T, shake=2)
+    heat_haze(im, T, 950, 1350, 4)
 
 def objeto_minuto1(im, T, t0):               # OBJETO: MINUTO 1 tremendo
     im.alpha_composite(nebula(34, [(0, (10, 10, 20)), (1, (90, 60, 40))]))
@@ -317,14 +221,14 @@ def aberto_chuva(im, T, t0):                 # ABERTO: chuva de fogo, você corr
     x = 900 - 520 * clamp((T - t0) / 3.2)
     pose(im, "nervoso", x, 1180 - 30 * abs(math.sin(T * 9)), 300, T, rot=8 * math.sin(T * 9))
 
-def aberto_onda(im, T, t0):                  # ABERTO: ondas gigantes no litoral
-    im.alpha_composite(sky((40, 30, 70), (140, 120, 160)))
+def aberto_onda(im, T, t0):                  # ABERTO: onda gigante quebrando no litoral
+    im.alpha_composite(sky((50, 70, 130), (190, 180, 200)))
+    k = ease(clamp((T - t0) / 2.8))
+    big_wave(im, T, 180 + 220 * k, 380 + 420 * k, y0=1250)
     d = ImageDraw.Draw(im)
-    d.polygon([(0, 1350), (W, 1250), (W, H), (0, H)], fill=(220, 190, 130))
-    k = ease(clamp((T - t0) / 2.6))
-    wave_layer(im, T, t0, 1250, 300 + 500 * k)
-    for x in (820, 900): d.line([x, 1280, x + 15, 1100], fill=(90, 60, 40), width=14); d.ellipse([x - 60, 1060, x + 90, 1130], fill=(40, 120, 60))
-    pose(im, "choque", 800, 1180, 230, T, shake=3)
+    d.polygon([(560, H), (760, 1300), (W, 1240), (W, H)], fill=(225, 195, 140))
+    paste_c(im, palm(520, 3), 960, 1050)
+    pose(im, "choque", 830, 1250, 230, T, shake=3)
 
 def objeto_semana1(im, T, t0):               # OBJETO: calendário SEMANA 1
     im.alpha_composite(nebula(46, [(0, (10, 10, 15)), (1, (70, 65, 70))]))
@@ -376,9 +280,9 @@ def objeto_termometro(im, T, t0):            # OBJETO: o planeta esfriando
 def objeto_planta(im, T, t0):                # OBJETO: as plantas param de crescer
     im.alpha_composite(sky((40, 38, 45), (90, 85, 80)))
     k = ease(clamp((T - t0) / 1.6))
-    plant(ImageDraw.Draw(im), 540, 1250, 2.0, k, T)
-    pose(im, "nervoso", 220, 600, 260, T)
-    bpose(im, "pensando", 860, 600, 240, T)
+    paste_c(im, plant_hd(k, T, 1.6), 540, 1000)
+    pose(im, "nervoso", 220, 520, 260, T)
+    bpose(im, "pensando", 860, 520, 240, T)
 
 def close_feliz(im, T, t0):                  # CLOSE: a boa notícia
     im.alpha_composite(dusk((60, 20, 110), (255, 170, 110), snow=False))
@@ -386,16 +290,22 @@ def close_feliz(im, T, t0):                  # CLOSE: a boa notícia
     for j in range(5): sparkle(im, 200 + j * 170, 420 + 60 * math.sin(j + T * 2), T, j)
 
 def aberto_dino(im, T, t0):                  # ABERTO: os dinossauros, há 66 milhões de anos
-    im.alpha_composite(sky((90, 60, 40), (255, 190, 110)))
+    im.alpha_composite(sky((90, 60, 50), (255, 190, 120)))
+    paste_c(im, rad(260, (255, 230, 170), 0.9, 1.3), 300, 560)
     d = ImageDraw.Draw(im)
-    d.polygon([(0, 1150), (300, 1080), (700, 1120), (W, 1060), (W, H), (0, H)], fill=(70, 50, 40))
-    for x in (120, 960):
-        d.line([x, 1150, x + 10, 820], fill=(50, 35, 30), width=22)
-        for a in range(5): d.line([x + 10, 820, x + 10 + 140 * math.cos(a * 0.7 + 3.6), 820 + 90 * math.sin(a * 0.7 + 3.6)], fill=(40, 90, 50), width=24)
-    dino(d, 560 + 30 * math.sin(T * 0.8), 1060, 1.25 + 0.0 * T)
-    pose(im, "curioso", 240, 1300, 240, T)
+    vx = 820; d.polygon([(vx - 320, 1120), (vx - 60, 760), (vx + 60, 760), (vx + 320, 1120)], fill=(95, 60, 55))
+    for j in range(7):                                           # fumaça do vulcão ao fundo
+        ph = (T * 0.2 + j / 7) % 1; g = glow(70 + 120 * ph, (70, 55, 60), 0.5 * (1 - ph), 1.2)
+        paste_at(im, g, vx - g.width / 2 + 90 * ph, 740 - 520 * ph - g.height / 2)
+    d = ImageDraw.Draw(im)
+    for y, c in ((1120, (80, 55, 45)), (1180, (60, 42, 36))):
+        pts = [(0, H)] + [(xx, y - 40 * math.sin(xx / 170 + y)) for xx in range(0, W + 41, 40)] + [(W, H)]
+        d.polygon(pts, fill=c)
+    paste_c(im, palm(620, 1), 120, 920); paste_c(im, palm(520, 2), 980, 980)
+    paste_c(im, sauropod(820), 560 + 25 * math.sin(T * 0.8), 960)
+    pose(im, "curioso", 230, 1330, 240, T)
     kk = clamp((T - w("dinossauros")) / 0.35)
-    if kk > 0: pill(im, "66 milhões de anos atrás", 540, 520, "w", kk, 48)
+    if kk > 0: pill(im, "66 milhões de anos atrás", 540, 430, "w", kk, 48)
 
 def objeto_100mi(im, T, t0):                 # OBJETO: uma vez a cada 100 milhões de anos
     im.alpha_composite(nebula(58))
@@ -442,9 +352,9 @@ def bit_dart(im, T, t0):                     # BIT: a nave DART indo até o aste
     im.alpha_composite(nebula(70))
     k = ease(clamp((T - t0) / 3.0))
     paste_c(im, cold_rock(110).rotate(T * 10, resample=Image.BICUBIC), 780, 430)
-    d = ImageDraw.Draw(im); x, y = lerp(330, 620, k), lerp(740, 520, k)
-    d.line([x - 60, y + 40, x - 220, y + 140], fill=(120, 200, 255, 120), width=10)
-    spacecraft(d, x, y, 0.8, T)
+    x, y = lerp(330, 620, k), lerp(740, 520, k)
+    paste_c(im, glow(60, (120, 200, 255), 0.7, 1.5), x - 90, y + 55)
+    paste_c(im, dart_ship(0.75).rotate(-25, resample=Image.BICUBIC, expand=True), x, y)
     pose(im, "curioso", 200, 470, 240, T)
     explica(im, T, t0 + 0.2, "DART", "nave da NASA feita para empurrar asteroides", dur=w("bateu") - t0 - 0.4)
 
@@ -452,7 +362,7 @@ def aberto_dart_bate(im, T, t0):             # ABERTO: a batida e o caminho que 
     im.alpha_composite(nebula(74))
     d = ImageDraw.Draw(im); hit = w("bateu") + 0.2
     if T < hit:
-        x = lerp(200, 500, clamp((T - t0) / max(0.1, hit - t0))); spacecraft(d, x, 700 - (x - 200) * 0.2, 0.6, T)
+        x = lerp(200, 500, clamp((T - t0) / max(0.1, hit - t0))); paste_c(im, dart_ship(0.55).rotate(-15, resample=Image.BICUBIC, expand=True), x, 700 - (x - 200) * 0.2)
     k = clamp((T - hit) / 2.5)
     for j in range(0, 30):
         t = j / 30; x0 = 560 + 520 * t; y0a = 640 - 140 * t; y0b = 640 - 140 * t - 260 * t ** 2 * k

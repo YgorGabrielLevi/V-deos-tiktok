@@ -74,8 +74,8 @@ chame `fx.mark("tipo", T)` na cena e trate o tipo em `_sound_core`.
   depois `align_stt.py` normal (ele lê bit_paras.json; no engine fica `BIT_P`).
 - Na tela: `explica(im, T, t0, "TERMO", "definição curta")` mostra o Bit no canto inferior direito com o balão
   (deixe o mascote na metade de cima/esquerda nesse plano para o balão não cobrir). `bit_pose(...)` põe o Bit como ator.
-- **Final**: o último parágrafo é uma pergunta ("Qual catástrofe você quer ver no próximo vídeo? Comenta aí, que eu
-  escolho uma de vocês!") e `make_film(SHOTS, None, HOOK=...)` mostra o cartão COMENTA O PRÓXIMO TEMA!.
+- **Final**: o último parágrafo é uma pergunta ("Qual cenário você quer ver no próximo vídeo? Comenta aí, que eu
+  escolho uma de vocês!" — "cenário", não "catástrofe": o canal não é só de catástrofes) e `make_film(SHOTS, None, HOOK=...)` mostra o cartão COMENTA O PRÓXIMO TEMA!.
 - **Pedido de @** (desde 01/12): se o tema veio de um comentário, logo DEPOIS do gancho (2º parágrafo) entra uma fala
   do Bit agradecendo, com o nome em forma pronunciável (ex.: "BIT: Esse cenário foi pedido pelo Lucas nos comentários.
   Valeu, Lucas! Bora ver?"), e na tela `pedido(im, T, t_da_fala, "@lucas_2009xx")` mostra o @ exato.
@@ -94,3 +94,11 @@ chame `fx.mark("tipo", T)` na cena e trate o tipo em `_sound_core`.
   em vez do mascote genérico.
 - **Bit em todas as capas** (pedido do Gabriel, 30/11): a `cena(im)` da capa/abertura sempre tem o Bit junto do
   mascote (menor, no canto, reagindo ou apontando para o elemento do tema) — use `bit_pose` ou `paste_c(im, bit(expr, size), x, y)`.
+
+## Visual caprichado: `v3/art.py` (desde 01/12, pedido do Gabriel: "menos polígono, mais imagem")
+- Nada de polígonos crus nem triângulos esticados. Use os sprites de `art.py`: `meteor_hd` (fogo com turbulência,
+  rocha com crateras, frente em brasa, faíscas), `rock_hd(cold=True)` (asteroide), `big_wave` (onda quebrando com tubo,
+  espuma e respingos), `crater_scene` (relevo e lava em numpy), `sauropod` e `palm` (silhuetas lisas com textura e luz de
+  borda), `bomb_icon`, `plant_hd`, `dart_ship`, `glow`.
+- Para desenhos novos: `ss(w, h, draw)` desenha em 3x e reduz (bordas lisas), `tube` faz formas que afinam, `shade_mask`
+  pinta com degradê + textura. Modelo: `v3/exemplos/meteoro_scenes.py`.

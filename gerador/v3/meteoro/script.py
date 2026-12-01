@@ -9,5 +9,5 @@ PARAS = [
 "BIT: Isso é o *inverno de impacto*. Sem Sol, o planeta esfria e as plantas param de crescer!",
 "A boa notícia: rochas assim, como a dos *dinossauros*, caem uma vez a cada *100 milhões de anos*. E a NASA já achou quase todos os grandes perto da Terra.",
 "BIT: Em 2022, a nave *DART* bateu num asteroide de propósito e mudou o caminho dele. Funcionou!",
-"Qual catástrofe você quer ver no próximo vídeo? Comenta aí, que eu escolho uma de vocês!",
+"Qual cenário você quer ver no próximo vídeo? Comenta aí, que eu escolho uma de vocês!",
 ]
