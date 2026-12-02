@@ -106,3 +106,5 @@ chame `fx.mark("tipo", T)` na cena e trate o tipo em `_sound_core`.
   borda), `bomb_icon`, `plant_hd`, `dart_ship`, `glow`.
 - Para desenhos novos: `ss(w, h, draw)` desenha em 3x e reduz (bordas lisas), `tube` faz formas que afinam, `shade_mask`
   pinta com degradê + textura. Modelo: `v3/exemplos/meteoro_scenes.py`.
+- **Começo com ação** (desde 01/12, para segurar quem arrasta): `make_film(..., overlay=True)` — sem cartão parado; o
+  1º plano começa em 0 s e o título aparece por cima da ação por `OVERLAY_END` (2 s). A capa continua separada (`thumb`).

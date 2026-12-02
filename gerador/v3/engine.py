@@ -119,6 +119,7 @@ def figure_spr(col=(255, 255, 255), arms=1.0, s=1.0):
 # em ~2,3 s ele "explode" para a primeira cena. A capa (thumb) usa o mesmo visual.
 SERIES_TOP, SERIES_BOT = (70, 24, 140), (24, 8, 52)
 HOOK_END = 2.3
+OVERLAY_END = 2.0   # com make_film(overlay=True): por quanto tempo o título fica por cima da ação
 _SERIES_BG = None
 def series_bg():
     global _SERIES_BG
@@ -369,10 +370,12 @@ def find_word(text, occ=0, start=0, prefix=False):
             k += 1
     raise KeyError(text)
 
-def make_film(SHOTS, CTA_WORD, HOOK, END=None, punch=0.08, drift=0.06, cta_at=None, art=None):
+def make_film(SHOTS, CTA_WORD, HOOK, END=None, punch=0.08, drift=0.06, cta_at=None, art=None, overlay=False):
     """CTA_WORD=None (padrão desde 30/11): o último parágrafo é a pergunta do próximo tema e o cartão
     final mostra COMENTA O PRÓXIMO TEMA!; com uma palavra, mostra o formato antigo COMENTE "PALAVRA"."""
-    SHOTS = sorted(SHOTS, key=lambda s: s[0]); starts = [s for s, _ in SHOTS]
+    SHOTS = sorted(SHOTS, key=lambda s: s[0])
+    if overlay and SHOTS and SHOTS[0][0] > 0: SHOTS[0] = (0.0, SHOTS[0][1])   # sem cartão parado: ação desde o 1º quadro
+    starts = [s for s, _ in SHOTS]
     END = END or DUR + 0.6
     try: cta_t = wt(len(SC) - 1, "quer")
     except KeyError: cta_t = min(w["t"] for w in WORDS if w["p"] == len(SC) - 1)
@@ -388,11 +391,16 @@ def make_film(SHOTS, CTA_WORD, HOOK, END=None, punch=0.08, drift=0.06, cta_at=No
         im.alpha_composite(VIGN)
         if T >= cta_t - 0.3:
             cta_mascot(im, T, cta_t); cta_card(im, T, cta_t, CTA_WORD)
-        if T < HOOK_END: im = hook(im, T, HOOK, art)
+        if overlay:   # desde 01/12: título por cima da cena, já com ação (o cartão parado fazia a pessoa arrastar)
+            if T < OVERLAY_END:
+                k_out = 1 - ease(clamp((T - OVERLAY_END + 0.35) / 0.35))
+                pop = 1 + 0.12 * (1 - ease_out(clamp(T / 0.25)))
+                title_block(im, HOOK, y0=120, sz=118, alpha=k_out, scale=pop)
+        elif T < HOOK_END: im = hook(im, T, HOOK, art)
         progress(im, T, END)
-        caption3(im, WORDS, T, hide=(T < HOOK_END - 0.3) or (T > cta_t))
+        caption3(im, WORDS, T, hide=((not overlay) and T < HOOK_END - 0.3) or (T > cta_t))
         return im.convert("RGB")
-    frame.starts = starts; frame.END = END; frame.cta_t = cta_t
+    frame.starts = starts; frame.END = END; frame.cta_t = cta_t; frame.overlay = overlay
     return frame
 
 def render_film(frame, a, b, out):
@@ -411,7 +419,8 @@ def film_soundtrack(frame, narr="narr.mp3", out="final_audio.m4a", step=0.2):
     SFX.clear(); _fx.SFX_MARKS.clear()
     T = 0.0
     while T < frame.END: frame(T); T += step
-    return _sound_core(narr, out, cuts=frame.starts[1:], cta=frame.cta_t, marks=list(_fx.SFX_MARKS), hook_end=HOOK_END)
+    return _sound_core(narr, out, cuts=frame.starts[1:], cta=frame.cta_t, marks=list(_fx.SFX_MARKS),
+                       hook_end=None if getattr(frame, 'overlay', False) else HOOK_END)
 
 
 
