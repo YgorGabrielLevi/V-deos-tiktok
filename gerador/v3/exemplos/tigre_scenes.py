@@ -35,6 +35,20 @@ def sky(top, bot):
     return _SKY[k]
 
 # ---------- cenários (em cache) ----------
+_SOFA = {}
+def sofa_spr(night=False):
+    if night in _SOFA: return _SOFA[night]
+    def sofa(dd, lay, k):
+        S = k
+        dd.rounded_rectangle([0, 60 * S, 620 * S, 330 * S], int(60 * S), fill=(255, 255, 255, 255))
+        dd.rounded_rectangle([-10 * S, 160 * S, 110 * S, 400 * S], int(50 * S), fill=(255, 255, 255, 255))
+        dd.rounded_rectangle([510 * S, 160 * S, 630 * S, 400 * S], int(50 * S), fill=(255, 255, 255, 255))
+        dd.rounded_rectangle([60 * S, 230 * S, 560 * S, 380 * S], int(30 * S), fill=(255, 255, 255, 255))
+    m = ss(640, 420, sofa).getchannel("A")
+    sof = shade_mask(m, (70, 120, 150), (40, 75, 100), seed=6, tex=0.2) if not night else shade_mask(m, (30, 45, 70), (20, 28, 45), seed=6, tex=0.2)
+    sof.alpha_composite(_edge_dark(m, 4, (20, 25, 35)))
+    _SOFA[night] = sof; return sof
+
 _ROOM = {}
 def room(night=False):
     """sala: parede com papel listrado e textura, rodapé, piso de madeira em perspectiva, janela e sofá."""
@@ -60,17 +74,61 @@ def room(night=False):
     if night:
         d.ellipse([820, 380, 880, 440], fill=(240, 240, 220))
     d.line([800, 325, 800, 735], fill=(250, 245, 235), width=14); d.line([665, 530, 935, 530], fill=(250, 245, 235), width=14)
-    def sofa(dd, lay, k):
-        S = k
-        dd.rounded_rectangle([0, 60 * S, 620 * S, 330 * S], int(60 * S), fill=(255, 255, 255, 255))
-        dd.rounded_rectangle([-10 * S, 160 * S, 110 * S, 400 * S], int(50 * S), fill=(255, 255, 255, 255))
-        dd.rounded_rectangle([510 * S, 160 * S, 630 * S, 400 * S], int(50 * S), fill=(255, 255, 255, 255))
-        dd.rounded_rectangle([60 * S, 230 * S, 560 * S, 380 * S], int(30 * S), fill=(255, 255, 255, 255))
-    m = ss(640, 420, sofa).getchannel("A")
-    sof = shade_mask(m, (70, 120, 150), (40, 75, 100), seed=6, tex=0.2) if not night else shade_mask(m, (30, 45, 70), (20, 28, 45), seed=6, tex=0.2)
-    sof.alpha_composite(_edge_dark(m, 4, (20, 25, 35)))
-    img.alpha_composite(sof, (60, floor_y - 330))
+    img.alpha_composite(sofa_spr(night), (60, floor_y - 330))
     _ROOM[night] = img; return img
+
+_CASA = {}
+def casa(im, night=False, dark=0):
+    """a sala desfocada (fundo dos planos OBJETO, no lugar do espaço)."""
+    key = (night, dark)
+    if key not in _CASA:
+        b = room(night).filter(ImageFilter.GaussianBlur(14))
+        b.alpha_composite(Image.new("RGBA", b.size, (45, 15, 80, dark)))
+        _CASA[key] = b
+    im.alpha_composite(_CASA[key])
+
+_FOREST = {}
+def forest_layers(gold=True):
+    """floresta em camadas (céu, morros com textura, árvores de copa redonda, chão) — fundo estático em cache."""
+    if gold in _FOREST: return _FOREST[gold]
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    sk = colormap(np.clip(yy / 1100, 0, 1), [(0, (255, 160, 90)), (0.6, (255, 205, 140)), (1, (255, 235, 180))]) if gold else \
+         colormap(np.clip(yy / 1100, 0, 1), [(0, (8, 14, 30)), (1, (25, 45, 60))])
+    img = Image.fromarray(np.clip(sk, 0, 255).astype(np.uint8)).convert("RGBA")
+    if gold: paste_c(img, radial(420, (255, 245, 210), 0.95, 1.4), 760, 700)
+    else: ImageDraw.Draw(img).ellipse([760, 280, 860, 380], fill=(235, 240, 225))
+    n = fbm(64, 1080, 4, 7, base=8)
+    for j, (base, amp, c1, c2) in enumerate(((880, 120, (205, 120, 90), (170, 95, 80)), (1000, 90, (150, 95, 60), (120, 75, 50)), (1120, 70, (95, 80, 40), (70, 60, 30)))):
+        if not gold: c1, c2 = tuple(int(v * 0.22) for v in c1), tuple(int(v * 0.25) for v in c2)
+        prof = base - amp * (0.5 + 0.5 * np.sin(xx[0] / (260 - 60 * j) + j * 2)) - 40 * n[j * 10, :]
+        m = (yy > prof[None, :]).astype(np.float32)
+        tex = fbm(H // 4, W // 4, 4, 20 + j, base=6); tex = np.asarray(Image.fromarray((tex * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC)).astype(np.float32) / 255
+        col = np.array(c1, np.float32) * (1 - np.clip((yy - prof[None, :]) / 500, 0, 1))[..., None] + np.array(c2, np.float32) * np.clip((yy - prof[None, :]) / 500, 0, 1)[..., None]
+        col *= (0.85 + 0.3 * tex)[..., None]
+        lay = Image.fromarray(np.dstack([np.clip(col, 0, 255), m * 255]).astype(np.uint8), "RGBA").filter(ImageFilter.GaussianBlur(1.2))
+        img.alpha_composite(lay)
+        if j < 2:                                                          # árvores de copa redonda nesse morro
+            rnd = random.Random(40 + j)
+            def trees(d, L, k, rnd=rnd, base=base, j=j):
+                for i in range(9 - 2 * j):
+                    x = rnd.uniform(0, W) * k; hh = rnd.uniform(160, 300) * k * (1 + 0.5 * j); y = (base - amp * 0.4) * k
+                    d.rectangle([x - 8 * k, y - hh * 0.6, x + 8 * k, y + 20 * k], fill=(255, 255, 255, 255))
+                    for q in range(6):
+                        cx, cy, r = x + rnd.uniform(-60, 60) * k, y - hh * 0.6 - rnd.uniform(0, hh * 0.45), rnd.uniform(45, 85) * k * (1 + 0.4 * j)
+                        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255, 255))
+            tm = ss(W, H, trees, 1).getchannel("A")
+            tc = (150, 110, 60) if j == 0 else (90, 85, 40)
+            if not gold: tc = tuple(int(v * 0.22) for v in tc)
+            img.alpha_composite(shade_mask(tm, tuple(min(255, int(v * 1.15)) for v in tc), tuple(int(v * 0.7) for v in tc), seed=30 + j, tex=0.35))
+    _FOREST[gold] = img; return img
+
+def forest(im, T, gold=True):
+    im.alpha_composite(forest_layers(gold))
+    if gold:
+        rnd = random.Random(5); d = ImageDraw.Draw(im)
+        for j in range(18):                                                # poeira dourada no ar
+            x = (rnd.uniform(0, W) + T * 20) % W; y = rnd.uniform(500, 1300) + 15 * math.sin(T + j)
+            paste_c(im, rad(14, (255, 240, 200), 0.6, 1.5), x, y)
 
 _GRASS = {}
 def grass(seed, col_top, col_bot, h=700, dens=150):
@@ -155,8 +213,12 @@ def claw_marks(im, T, t0, x, y, s=1.0):
         d.polygon(strip(pts, 26 * s, 6 * s), fill=(60, 25, 30, 255))
         d.polygon(strip(pts, 9 * s, 2 * s, 8 * s), fill=(240, 200, 190, 150))
 
-def gift_box(im, x, y, s, open_k, T, peek=0.0):
-    """caixa de presente; open_k 0..1 levanta a tampa; peek mostra orelhas e olhos do filhote."""
+def gift_box(im, x, y, s, open_k, T, peek=0.0, inside=None):
+    """caixa de presente; open_k 0..1 levanta a tampa; peek mostra os olhos do filhote na fresta;
+    inside(im) desenha o que está DENTRO da caixa (fica atrás da frente da caixa)."""
+    if inside is not None:
+        d0 = ImageDraw.Draw(im); d0.rectangle([x - 140 * s, y - 40 * s, x + 140 * s, y + 10 * s], fill=(70, 15, 30))
+        inside(im)
     d = ImageDraw.Draw(im)
     d.rounded_rectangle([x - 150 * s, y - 40 * s, x + 150 * s, y + 200 * s], int(16 * s), fill=(200, 50, 70), outline=(120, 20, 40), width=int(6 * s))
     d.rectangle([x - 26 * s, y - 40 * s, x + 26 * s, y + 200 * s], fill=(255, 210, 60))
@@ -190,8 +252,7 @@ def cena(im, T=0.4, k=1.0):
     ImageDraw.Draw(im).ellipse([196, 552, 226, 568], fill=(200, 255, 140, int(255 * k)))
     paste_c(im, rad(520, (255, 190, 110), 0.35, 1.6), 540, 1180)       # luz quente no presente
     im.alpha_composite(Image.new("RGBA", im.size, (70, 20, 120, 60)))
-    gift_box(im, 760, 1330, 1.15, 1.0, T)
-    tig(im, 740, 1150, 470, T, cub=True, flip=True)
+    gift_box(im, 760, 1330, 1.15, 1.0, T, inside=lambda m: tig(m, 750, 1225, 470, T, cub=True, flip=True))
     pose(im, "choque", 300, 1300, 560, T, rot=-6, shake=0, breathe=False)
     bpose(im, "alerta", 880, 860, 230, T, rot=8)
 
@@ -207,9 +268,8 @@ def abre_presente(im, T, t0):                # ABERTO: o filhote sai da caixa; a
         paste_c(im, rad(60, (190, 255, 120), 0.9 * e, 1.5), 260 - 50 * k, 590 - 30 * k)
     paste_c(im, rad(520, (255, 190, 110), 0.35, 1.6), 540, 1180)
     op = ease_out_back(clamp((T - t0 - 0.2) / 0.6))
-    gift_box(im, 760, 1250, 1.0, op, T)
     pk = ease_out_back(clamp((T - t0 - 0.5) / 0.5))
-    if pk > 0: tig(im, 760, 1250 - 150 * pk, 380, T, cub=True, flip=True)
+    gift_box(im, 760, 1250, 1.0, op, T, inside=lambda m: tig(m, 760, 1330 - 140 * pk, 380, T, cub=True, flip=True) if pk > 0 else None)
     pose(im, "feliz" if T - t0 < 1.4 else "curioso", 330, 1230, 460, T, rot=-6)
 
 def objeto_1kg(im, T, t0):                   # OBJETO: o filhote na balança de cozinha: 1 kg
@@ -229,7 +289,7 @@ def close_mao(im, T, t0):                    # CLOSE: cabe na sua mão
     for j in range(4): sparkle(im, 230 + j * 200, 560 + 50 * math.sin(T * 2 + j), T, j)
 
 def pedido_dennis(im, T, t0):                # O Bit apresenta o pedido, com o print do comentário
-    im.alpha_composite(nebula(15))
+    casa(im, night=False, dark=60)
     bpose(im, "feliz", 800, 1200, 360, T, rot=-6)
     tig(im, 330 + 40 * math.sin(T * 2), 1260, 330, T, cub=True)
     d = ImageDraw.Draw(im); bx = 470 + 60 * math.sin(T * 2.4)                  # novelo
@@ -238,7 +298,7 @@ def pedido_dennis(im, T, t0):                # O Bit apresenta o pedido, com o p
     pedido(im, T, t0, "@Dennisrj0", dur=SC[2] - t0 - 0.2, y=330)
 
 def objeto_6meses(im, T, t0):                # OBJETO: 6 MESES DEPOIS
-    im.alpha_composite(nebula(22, [(0, (20, 10, 30)), (1, (90, 50, 60))]))
+    casa(im, night=False, dark=70)
     calendar(im, T, t0, "MESES", "6", col=(240, 120, 40))
     txt(im, "DEPOIS", 540, 1210, 110, HL)
 
@@ -280,20 +340,27 @@ def close_marcas(im, T, t0):                 # CLOSE: as marcas de garra na pare
     claw_marks(im, T, t0 + 0.05, 560, 700, 1.3)
     pose(im, "choque", 540, 1400, 900, T, shake=5)
 
-def bit_emboscada(im, T, t0):                # BIT: predador de emboscada (olhos no capim à noite)
-    jungle(im, T, gold=False)
-    k = clamp((T - t0 - 0.6) / 0.4)
-    for sg in (-1, 1):
-        x, y = 330 + sg * 45, 1000
-        paste_c(im, rad(50, (190, 255, 120), 0.8 * k, 1.5), x, y)
-        if k > 0 and (T % 2.6) > 0.12: ImageDraw.Draw(im).ellipse([x - 16, y - 9, x + 16, y + 9], fill=(210, 255, 150))
-    pose(im, "curioso", 270, 560, 240, T)
-    explica(im, T, t0 + 0.1, "PREDADOR DE EMBOSCADA", "fica escondido, espera e ataca de surpresa", dur=wt(3, "pula") - t0 - 0.3)
+def bit_emboscada(im, T, t0):                # BIT: predador de emboscada — escondido atrás do sofá, à noite
+    im.alpha_composite(room(night=True))
+    im.alpha_composite(Image.new("RGBA", im.size, (20, 5, 40, 90)))
+    k = clamp((T - t0 - 0.4) / 0.6)
+    tx = 470 - 40 * k                                                    # o tigre agachado atrás do sofá (só orelhas, olhos e rabo)
+    lay = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    tig(lay, tx, 1010 - 90 * k, 900, T, pose_="crouch")
+    lay.putalpha(lay.getchannel("A").point(lambda v: int(v * 0.85)))
+    lay.alpha_composite(Image.new("RGBA", im.size, (15, 5, 30, 0)))
+    im.alpha_composite(lay)
+    im.alpha_composite(Image.new("RGBA", im.size, (20, 5, 40, 70)))
+    sf = sofa_spr(True).copy(); sf.alpha_composite(Image.new("RGBA", sf.size, (20, 5, 40, 0)))
+    im.alpha_composite(sf, (60, 1240 - 330))                              # o sofá na frente do tigre
+    paste_c(im, rad(50, (255, 220, 120), 0.7 * k, 1.5), tx + 286, 1010 - 90 * k - 15)   # brilho no olho
+    pose(im, "curioso", 860, 1380, 260, T)
+    explica(im, T, t0 + 0.1, "PREDADOR DE EMBOSCADA", "fica escondido, espera e ataca de surpresa", x=300, y=560, size=300, dur=wt(3, "pula") - t0 - 0.3)
 
-def aberto_pulo(im, T, t0):                  # ABERTO: o bote atravessando a tela
-    jungle(im, T, gold=False)
+def aberto_pulo(im, T, t0):                  # ABERTO: o bote atravessando a sala
+    im.alpha_composite(room(night=True))
+    im.alpha_composite(Image.new("RGBA", im.size, (20, 5, 40, 60)))
     k = clamp((T - t0) / 1.0)
-    speed_lines(im, T, 16, 1.4, 100, 980, (200, 255, 200))
     tig(im, lerp(-250, 1250, k), 980 - 320 * math.sin(math.pi * k), 820, T, pose_="pounce", rot=15 - 30 * k)
 
 def close_voce(im, T, t0):                   # CLOSE: "tipo você" — olhos acesos no corredor atrás de você
@@ -307,7 +374,7 @@ def close_voce(im, T, t0):                   # CLOSE: "tipo você" — olhos ace
     pose(im, "nervoso", 430, 1330, 1150, T, shake=3)
 
 def objeto_2anos(im, T, t0):                 # OBJETO: 2 ANOS
-    im.alpha_composite(nebula(36, [(0, (20, 5, 10)), (1, (110, 40, 30))]))
+    casa(im, night=True, dark=40)
     calendar(im, T, t0, "ANOS", "2", col=(200, 40, 50))
 
 def aberto_150(im, T, t0):                   # ABERTO: o tigre adulto ocupa a sala; você do tamanho do sofá
@@ -332,12 +399,10 @@ def close_alivio(im, T, t0):                 # CLOSE: a boa notícia
     pose(im, "feliz", 540, 1280, 1400, T)
     for j in range(5): sparkle(im, 200 + j * 170, 420 + 60 * math.sin(j + T * 2), T, j)
 
-def aberto_selva(im, T, t0):                 # ABERTO: na natureza, o tigre volta a andar no capim dourado
-    jungle(im, T, gold=True)
-    x = lerp(150, 760, clamp((T - t0) / 3.2))
-    tig(im, x, 1010, 760, T, pose_="walk")
-    g = grass(40, (200, 170, 70), (130, 100, 40), 380, 90)
-    im.alpha_composite(g, (int(-40 + (T * 40) % 40), 1100))
+def aberto_selva(im, T, t0):                 # ABERTO: na natureza, o tigre caminha na floresta ao entardecer
+    forest(im, T, gold=True)
+    x = lerp(150, 700, clamp((T - t0) / 3.2))
+    tig(im, x, 1150, 700, T, pose_="walk")
     kk = clamp((T - wt(5, "natureza")) / 0.35)
     if kk > 0: pill(im, "na natureza", 540, 420, "g", kk, 50)
 
@@ -355,7 +420,7 @@ def objeto_grafico(im, T, t0):               # OBJETO: tigres na Índia, 2006 x 
     txt(im, "TIGRES NA ÍNDIA", 540, 300, 84, HL)
 
 def cta_fundo(im, T, t0):                    # fundo do cartão de sugestões (o Bit e o filhote)
-    im.alpha_composite(nebula(80))
+    casa(im, night=True, dark=60)
     bpose(im, "feliz", 860, 1320, 300, T, rot=-8)
     tig(im, 220, 1340, 300, T, cub=True)
 

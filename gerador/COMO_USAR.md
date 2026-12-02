@@ -115,3 +115,7 @@ chame `fx.mark("tipo", T)` na cena e trate o tipo em `_sound_core`.
 - `art.py` ganhou `tiger_hd(w, cub, pose)` (perfil: stand/crouch/pounce/walk, filhote ou adulto) e `tiger_face(s, snarl, glow_eyes)`
   (cara de frente), com contorno escuro (`_edge_dark`) e listras que afinam (`_stripe`).
 - Print do comentário: gerado com PIL imitando o card escuro do YouTube (só @ e texto, sem foto) — ver o passo 1 da rotina.
+- Fundos (Gabriel, 02/12): NÃO usar o fundo de espaço (nebula) quando o tema não é espacial — use um cenário do próprio tema
+  (ex.: a sala desfocada `casa()` no tigre), mantendo o roxo como cor dominante do canal. Nada de capim feito de riscos:
+  para natureza use camadas lisas com textura (`forest_layers` no tigre). Quem sai de uma caixa fica ATRÁS da frente dela
+  (`gift_box(..., inside=...)`).
