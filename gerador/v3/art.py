@@ -349,3 +349,233 @@ def big_wave(im, T, cx, amp, y0=1330):
         r = 3 + 7 * (1 - ph); d.ellipse([x - r, y - r, x + r, y + r], fill=(245, 252, 255, int(230 * (1 - ph))))
     for j in range(6):                                                    # névoa na arrebentação
         g = glow(160, (230, 245, 255), 0.35, 1.4); paste_at(im, g, cx + 200 + j * 60 - 160 + 20 * math.sin(T * 2 + j), y0 - 120 - 160)
+
+# ---------- TIGRE (02/12, pedido do @Dennisrj0) ----------
+# tiger_hd: de perfil (olhando para a direita), filhote (cub=True) ou adulto, poses stand/crouch/pounce/walk.
+# tiger_face: cara de frente (closes e capa), com olhos que podem brilhar no escuro e boca rosnando.
+def _edge_dark(mask, w_px, col=(45, 20, 10)):
+    """contorno escuro por dentro da silhueta (deixa o sprite legível em qualquer fundo)."""
+    m = np.asarray(mask).astype(np.float32) / 255
+    er = np.asarray(mask.filter(ImageFilter.MinFilter(max(3, int(w_px) | 1)))).astype(np.float32) / 255
+    e = np.clip(m - er, 0, 1)
+    img = np.zeros(m.shape + (4,), np.uint8); img[..., :3] = col; img[..., 3] = (e * 230).astype(np.uint8)
+    return Image.fromarray(img, "RGBA").filter(ImageFilter.GaussianBlur(0.8))
+
+def _clip(lay, mask):
+    a = np.asarray(lay.getchannel("A")).astype(np.float32) * (np.asarray(mask).astype(np.float32) / 255)
+    lay.putalpha(Image.fromarray(a.astype(np.uint8))); return lay
+
+def _stripe(d, x, y, ang, L, r0, S, bend=0.25):
+    """listra que afina: começa grossa em (x,y) e vai na direção ang (graus) por L."""
+    a = math.radians(ang); ex, ey = x + L * math.cos(a), y + L * math.sin(a)
+    mx, my = (x + ex) / 2 - bend * L * math.sin(a), (y + ey) / 2 + bend * L * math.cos(a)
+    tube(d, curve((x, y), (mx, my), (ex, ey), max(30, int(L / max(1.0, S) / 1.5))), r0 * S, 1.2 * S, (20, 12, 10, 255))
+
+_TG = {}
+def tiger_hd(w=800, cub=False, pose="stand", flip=False, blink=False, T=0.0):
+    """w = largura do sprite. pose: stand | crouch | pounce | walk (walk usa T para mexer as patas)."""
+    ph = round((T * 2.2) % 1, 2) if pose == "walk" else 0
+    key = (int(w), cub, pose, flip, blink, ph)
+    if key in _TG: return _TG[key]
+    CW, CH = 1100, 760; h = int(w * CH / CW)
+    sw = math.sin(ph * 2 * math.pi)
+    if cub:
+        body = (380, 360, 700, 560); head = (790, 330, 150); legY = 690; tail = [(400, 450), (260, 430), (230, 300)]
+        near = [((450, 520), (440, legY)), ((640, 520), (650, legY))]; far = [((500, 520), (510, legY)), ((690, 515), (700, legY))]
+        legr = (50, 42); ear_r = 46
+    else:
+        dy = 90 if pose == "crouch" else 0
+        body = (260, 245 + dy, 760, 495 + dy); head = (850, 250 + dy * 1.4, 118); legY = 700; tail = [(250, 330 + dy), (110, 300), (60, 150)]
+        if pose == "pounce":
+            body = (240, 230, 790, 460); head = (880, 220, 112)
+            near = [((330, 420), (130, 560)), ((680, 380), (930, 470))]; far = [((380, 420), (190, 600)), ((720, 370), (980, 420))]
+        elif pose == "crouch":
+            near = [((320, 520), (300, legY)), ((660, 520), (720, legY))]; far = [((380, 520), (390, legY)), ((720, 510), (790, legY))]
+        else:
+            near = [((320, 390), (300 + 40 * sw, legY)), ((650, 380), (660 - 40 * sw, legY))]
+            far = [((380, 390), (385 - 40 * sw, legY)), ((705, 380), (715 + 40 * sw, legY))]
+        legr = (78, 38); ear_r = 34
+    hx, hy, hr = head
+    def shape(d, k, which):
+        S = w * k / CW
+        def P(x, y): return (x * S, y * S)
+        F = (255, 255, 255, 255)
+        if which == "far":
+            for (a, b) in far:
+                tube(d, curve(P(*a), P((a[0] + b[0]) / 2 + 10, (a[1] + b[1]) / 2), P(*b), 30), legr[0] * S, legr[1] * S, F)
+                d.ellipse([*P(b[0] - 44, b[1] - 30), *P(b[0] + 56, b[1] + 12)], fill=F)
+            return
+        tube(d, curve(P(*tail[0]), P(*tail[1]), P(*tail[2]), 50), 24 * S, 15 * S, F)
+        d.ellipse([*P(body[0], body[1]), *P(body[2], body[3])], fill=F)
+        d.ellipse([*P(body[0] - 10, body[1] + 20), *P(body[0] + 200, body[3] + 30)], fill=F)        # quadril
+        d.ellipse([*P(body[2] - 190, body[1] - 20), *P(body[2] + 40, body[3])], fill=F)            # peito
+        for (a, b) in near:
+            tube(d, curve(P(*a), P((a[0] + b[0]) / 2 - 10, (a[1] + b[1]) / 2), P(*b), 30), legr[0] * S, legr[1] * S, F)
+            d.ellipse([*P(b[0] - 46, b[1] - 32), *P(b[0] + 60, b[1] + 12)], fill=F)
+        tube(d, curve(P(body[2] - 80, body[1] + 70), P(hx - hr * 0.6, hy + hr * 0.4), P(hx, hy), 20), hr * 0.75 * S, hr * 0.8 * S, F)   # pescoço
+        d.ellipse([*P(hx - hr, hy - hr * 0.92), *P(hx + hr, hy + hr * 0.92)], fill=F)
+        d.ellipse([*P(hx - hr * 1.05, hy - hr * 0.1), *P(hx + hr * 0.5, hy + hr * 1.0)], fill=F)       # bochecha
+        d.ellipse([*P(hx + hr * 0.25, hy - hr * 0.05), *P(hx + hr * 1.35, hy + hr * 0.7)], fill=F)    # focinho
+        for ex in (-0.55, 0.05):
+            d.ellipse([*P(hx + ex * hr - ear_r, hy - hr * 0.95 - ear_r), *P(hx + ex * hr + ear_r, hy - hr * 0.95 + ear_r)], fill=F)
+    def white(d, k):
+        S = w * k / CW
+        def P(x, y): return (x * S, y * S)
+        F = (255, 255, 255, 255)
+        d.ellipse([*P(body[0] + 120, body[3] - 55), *P(body[2] - 60, body[3] + 40)], fill=F)               # barriga
+        d.ellipse([*P(body[2] - 110, body[1] + 120), *P(body[2] + 30, body[3] - 10)], fill=F)               # peito
+        d.ellipse([*P(hx - hr * 0.6, hy + hr * 0.25), *P(hx + hr * 0.45, hy + hr * 1.0)], fill=F)         # bochecha
+        d.ellipse([*P(hx + hr * 0.45, hy + hr * 0.2), *P(hx + hr * 1.38, hy + hr * 0.72)], fill=F)        # focinho
+        d.ellipse([*P(hx + hr * 0.15, hy - hr * 0.5), *P(hx + hr * 0.6, hy - hr * 0.25)], fill=F)          # sobrancelha
+    def stripes(d, k):
+        S = w * k / CW; rnd = random.Random(11)
+        x0, x1, yt = body[0] + 70, body[2] - 110, body[1] - 10
+        n = 7 if cub else 10
+        for i in range(n):
+            x = x0 + (x1 - x0) * i / (n - 1) + rnd.uniform(-12, 12)
+            L = (body[3] - body[1]) * rnd.uniform(0.42, 0.62); _stripe(d, x * S, yt * S, 95 + rnd.uniform(-12, 12), L * S, 15 if cub else 17, S, rnd.uniform(-0.3, 0.3))
+        for (a, b) in near + far:                                              # patas
+            for t in (0.35, 0.6):
+                x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+                la = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) - 90
+                _stripe(d, (x - 60 * math.cos(math.radians(la))) * S, (y - 60 * math.sin(math.radians(la))) * S, la, 75 * S, 10, S, 0.1)
+        for t in (0.25, 0.45, 0.65, 0.85):                                     # rabo
+            x, y = curve(tail[0], tail[1], tail[2], 21)[int(t * 20)]
+            _stripe(d, (x - 30) * S, (y - 30) * S, 45, 70 * S, 12, S, 0.0)
+        tx, ty = tail[2]; d.ellipse([*((tx - 22) * S, (ty - 26) * S), *((tx + 22) * S, (ty + 14) * S)], fill=(20, 12, 10, 255))
+        for j, (dx, ang) in enumerate(((-0.15, 80), (0.1, 95), (-0.4, 70))):    # testa
+            _stripe(d, (hx + dx * hr) * S, (hy - hr * 0.78) * S, ang, hr * 0.3 * S, 8, S, 0.1)
+        for j in range(3):                                                    # bochecha
+            _stripe(d, (hx - hr * 0.95) * S, (hy + hr * (0.05 + 0.22 * j)) * S, -8 + 10 * j, hr * 0.5 * S, 10, S, 0.15)
+    def detail(d, k):
+        S = w * k / CW
+        def P(x, y): return (x * S, y * S)
+        for ex in (-0.55, 0.05):                                              # orelha (preta com mancha branca)
+            cx_, cy_ = hx + ex * hr, hy - hr * 0.95; rr = ear_r * 0.55
+            d.pieslice([*P(cx_ - rr, cy_ - rr * 0.7), *P(cx_ + rr, cy_ + rr * 1.1)], 180, 360, fill=(60, 30, 20, 255))
+            d.pieslice([*P(cx_ - rr * 0.6, cy_ - rr * 0.3), *P(cx_ + rr * 0.6, cy_ + rr * 0.9)], 180, 360, fill=(245, 225, 200, 255))
+        ex_, ey_ = hx + hr * 0.42, hy - hr * 0.12; er = hr * (0.2 if cub else 0.16)
+        if blink:
+            d.line([*P(ex_ - er, ey_), *P(ex_ + er, ey_)], fill=(25, 12, 8, 255), width=int(7 * S))
+        else:
+            d.ellipse([*P(ex_ - er * 1.25, ey_ - er), *P(ex_ + er * 1.25, ey_ + er)], fill=(25, 12, 8, 255))
+            d.ellipse([*P(ex_ - er, ey_ - er * 0.78), *P(ex_ + er, ey_ + er * 0.78)], fill=(250, 200, 60, 255))
+            d.ellipse([*P(ex_ - er * 0.1, ey_ - er * 0.6), *P(ex_ + er * 0.55, ey_ + er * 0.6)], fill=(20, 10, 5, 255))
+            d.ellipse([*P(ex_ + er * 0.05, ey_ - er * 0.55), *P(ex_ + er * 0.3, ey_ - er * 0.25)], fill=(255, 255, 255, 255))
+        nx_, ny_ = hx + hr * 1.3, hy + hr * 0.2                                   # nariz
+        d.ellipse([*P(nx_ - hr * 0.2, ny_ - hr * 0.12), *P(nx_ + hr * 0.08, ny_ + hr * 0.12)], fill=(200, 110, 110, 255))
+        d.ellipse([*P(nx_ - hr * 0.12, ny_ - hr * 0.1), *P(nx_ + hr * 0.08, ny_ + hr * 0.02)], fill=(60, 25, 25, 255))
+        d.line([*P(nx_ - hr * 0.06, ny_ + hr * 0.1), *P(nx_ - hr * 0.1, ny_ + hr * 0.36), *P(nx_ - hr * 0.4, ny_ + hr * 0.45)], fill=(40, 20, 15, 255), width=int(6 * S))
+        for j in range(3):
+            y_ = ny_ + hr * (0.2 + 0.1 * j)
+            for i in range(3): d.ellipse([*P(nx_ - hr * (0.35 + 0.1 * i) - 4, y_ - 4), *P(nx_ - hr * (0.35 + 0.1 * i) + 4, y_ + 4)], fill=(70, 40, 30, 255))
+    K = 3
+    def mk(fn):
+        lay = Image.new("RGBA", (w * K, h * K), (0, 0, 0, 0)); fn(ImageDraw.Draw(lay), K)
+        return lay.resize((w, h), Image.LANCZOS)
+    farm = mk(lambda d, k: shape(d, k, "far")).getchannel("A")
+    nearm = mk(lambda d, k: shape(d, k, "near")).getchannel("A")
+    out = shade_mask(farm, (190, 100, 35), (150, 70, 20), seed=3, tex=0.25)
+    out.alpha_composite(_clip(mk(stripes), farm))
+    out.alpha_composite(_edge_dark(farm, w / 170))
+    body_l = shade_mask(nearm, (250, 160, 55), (215, 105, 30), seed=7, tex=0.28)
+    wl = _clip(mk(white), nearm); wa = np.asarray(wl.getchannel("A")).astype(np.float32)
+    wl = shade_mask(Image.fromarray(wa.astype(np.uint8)).filter(ImageFilter.GaussianBlur(w / 300)), (255, 252, 245), (225, 215, 205), seed=9, tex=0.12)
+    body_l.alpha_composite(wl)
+    body_l.alpha_composite(_clip(mk(stripes), nearm))
+    body_l.alpha_composite(_clip(mk(detail), nearm))
+    body_l.alpha_composite(_edge_dark(nearm, w / 150))
+    out.alpha_composite(body_l)
+    if flip: out = out.transpose(Image.FLIP_LEFT_RIGHT)
+    if len(_TG) > 120: _TG.clear()
+    _TG[key] = out; return out
+
+_TF = {}
+def tiger_face(s=700, snarl=0.0, glow_eyes=False, blink=False):
+    """cara de tigre de frente. snarl 0..1 abre a boca e mostra as presas; glow_eyes = olhos acesos (cena escura)."""
+    key = (int(s), round(snarl, 1), glow_eyes, blink)
+    if key in _TF: return _TF[key]
+    K = 3; c = s / 2
+    def P(x, y, k): return (x * s * k, y * s * k)
+    def mk(fn):
+        lay = Image.new("RGBA", (s * K, s * K), (0, 0, 0, 0)); fn(ImageDraw.Draw(lay), K)
+        return lay.resize((s, s), Image.LANCZOS)
+    F = (255, 255, 255, 255)
+    def shape(d, k):
+        d.ellipse([*P(0.14, 0.16, k), *P(0.86, 0.84, k)], fill=F)
+        for sg in (-1, 1):                                                    # juba das bochechas, em pontas
+            pts = []
+            for i in range(9):
+                t = i / 8; yy = 0.42 + 0.42 * t
+                r = 0.38 + (0.08 if i % 2 else 0.0) - 0.08 * t * t
+                pts.append((0.5 + sg * r, yy))
+            pts = [(0.5, 0.4)] + pts + [(0.5, 0.9)]
+            d.polygon([P(x, y, k) for x, y in pts], fill=F)
+            d.ellipse([*P(0.5 + sg * 0.27 - 0.12, 0.1, k), *P(0.5 + sg * 0.27 + 0.12, 0.34, k)], fill=F)   # orelha
+    def white(d, k):
+        for sg in (-1, 1):
+            d.ellipse([*P(0.5 + sg * 0.07 - 0.12, 0.56, k), *P(0.5 + sg * 0.07 + 0.12, 0.76, k)], fill=F)   # focinho
+            d.ellipse([*P(0.5 + sg * 0.14 - 0.07, 0.33, k), *P(0.5 + sg * 0.14 + 0.07, 0.39, k)], fill=F)   # sobrancelha
+            pts = [(0.5 + sg * 0.22, 0.6), (0.5 + sg * 0.44, 0.62), (0.5 + sg * 0.4, 0.74), (0.5 + sg * 0.3, 0.8), (0.5, 0.86)]
+            d.polygon([P(x, y, k) for x, y in pts], fill=F)
+        d.ellipse([*P(0.4, 0.7, k), *P(0.6, 0.86, k)], fill=F)
+    def stripes(d, k):
+        S = s * k / 700
+        for dx, L in ((0, 0.12), (-0.05, 0.1), (0.05, 0.1)):
+            _stripe(d, *P(0.5 + dx, 0.17, k), 90 + dx * 300, L * s * k, 12, S, 0.0)
+        for sg in (-1, 1):
+            for j, (y, L) in enumerate(((0.24, 0.09), (0.29, 0.07))):
+                _stripe(d, *P(0.5 + sg * 0.08, y, k), 90 - sg * 50, L * s * k, 10, S, 0.1 * sg)
+            for j in range(3):
+                y = 0.5 + 0.08 * j
+                _stripe(d, *P(0.5 + sg * 0.47, y, k), 90 - sg * (85 - 6 * j), 0.15 * s * k, 13, S, 0.15 * sg)
+            _stripe(d, *P(0.5 + sg * 0.36, 0.25, k), 90 + sg * 40, 0.1 * s * k, 11, S, 0.1)
+    def detail(d, k):
+        S = s * k / 700
+        for sg in (-1, 1):
+            ox = 0.5 + sg * 0.27                                              # orelha
+            d.ellipse([*P(ox - 0.06, 0.16, k), *P(ox + 0.06, 0.3, k)], fill=(70, 35, 25, 255))
+            d.ellipse([*P(ox - 0.04, 0.19, k), *P(ox + 0.04, 0.3, k)], fill=(245, 225, 205, 255))
+            ex = 0.5 + sg * 0.14; ey = 0.45                                    # olho
+            if blink:
+                d.line([*P(ex - 0.06, ey, k), *P(ex + 0.06, ey, k)], fill=(20, 10, 5, 255), width=int(10 * S))
+                continue
+            d.polygon([P(ex - sg * 0.085, ey - 0.005, k), P(ex - 0.01 * sg, ey - 0.05, k), P(ex + sg * 0.075, ey - 0.02, k), P(ex + sg * 0.06, ey + 0.035, k), P(ex - sg * 0.02, ey + 0.045, k)], fill=(20, 10, 5, 255))
+            col = (190, 255, 120, 255) if glow_eyes else (250, 195, 50, 255)
+            d.ellipse([*P(ex - 0.05, ey - 0.035, k), *P(ex + 0.05, ey + 0.035, k)], fill=col)
+            d.ellipse([*P(ex - 0.013, ey - 0.032, k), *P(ex + 0.013, ey + 0.032, k)], fill=(15, 5, 0, 255))
+            d.ellipse([*P(ex + 0.012, ey - 0.026, k), *P(ex + 0.026, ey - 0.012, k)], fill=(255, 255, 255, 255))
+        # nariz
+        d.polygon([P(0.43, 0.57, k), P(0.57, 0.57, k), P(0.5, 0.65, k)], fill=(205, 115, 115, 255))
+        d.ellipse([*P(0.43, 0.555, k), *P(0.57, 0.6, k)], fill=(205, 115, 115, 255))
+        d.line([*P(0.5, 0.65, k), *P(0.5, 0.7, k)], fill=(40, 20, 15, 255), width=int(6 * S))
+        if snarl > 0.05:
+            o = 0.09 * snarl
+            d.ellipse([*P(0.38, 0.7 - o * 0.2, k), *P(0.62, 0.74 + o, k)], fill=(70, 15, 25, 255))
+            d.ellipse([*P(0.43, 0.73, k), *P(0.57, 0.74 + o * 0.9, k)], fill=(190, 80, 90, 255))
+            for sg in (-1, 1):
+                fx_ = 0.5 + sg * 0.075
+                d.polygon([P(fx_ - 0.018, 0.71, k), P(fx_ + 0.018, 0.71, k), P(fx_, 0.72 + o * 0.85, k)], fill=(250, 248, 240, 255))
+        for sg in (-1, 1):
+            d.line([*P(0.5, 0.7, k), *P(0.5 + sg * 0.06, 0.74, k), *P(0.5 + sg * 0.12, 0.72, k)], fill=(40, 20, 15, 255), width=int(6 * S))
+            for i in range(3):
+                for j in range(3): d.ellipse([*P(0.5 + sg * (0.1 + 0.035 * i) - 0.006, 0.64 + 0.03 * j - 0.006, k), *P(0.5 + sg * (0.1 + 0.035 * i) + 0.006, 0.64 + 0.03 * j + 0.006, k)], fill=(70, 40, 30, 255))
+    def whiskers(d, k):
+        for sg in (-1, 1):
+            for j in range(3):
+                p0 = (0.5 + sg * 0.17, 0.66 + 0.025 * j); p2 = (0.5 + sg * 0.5, 0.6 + 0.06 * j)
+                d.line([P(*q, k) for q in curve(p0, ((p0[0] + p2[0]) / 2, p0[1] - 0.03), p2, 16)], fill=(250, 250, 245, 220), width=int(3 * k * s / 700) + 1)
+    m = mk(shape).getchannel("A").filter(ImageFilter.GaussianBlur(s / 90)).point(lambda v: 255 if v > 140 else (0 if v < 100 else (v - 100) * 6))
+    out = shade_mask(m, (250, 160, 55), (215, 100, 30), seed=13, tex=0.28)
+    wl = _clip(mk(white), m)
+    wl = shade_mask(wl.getchannel("A").filter(ImageFilter.GaussianBlur(s / 260)), (255, 252, 245), (225, 215, 205), seed=4, tex=0.12)
+    out.alpha_composite(wl)
+    out.alpha_composite(_clip(mk(stripes), m))
+    out.alpha_composite(_clip(mk(detail), m))
+    out.alpha_composite(_edge_dark(m, s / 130))
+    out.alpha_composite(mk(whiskers))
+    if glow_eyes:
+        for sg in (-1, 1):
+            g = glow(s * 0.12, (190, 255, 120), 0.7, 1.6); paste_at(out, g, s * (0.5 + sg * 0.14) - g.width / 2, s * 0.45 - g.height / 2)
+    if len(_TF) > 60: _TF.clear()
+    _TF[key] = out; return out

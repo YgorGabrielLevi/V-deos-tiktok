@@ -108,3 +108,10 @@ chame `fx.mark("tipo", T)` na cena e trate o tipo em `_sound_core`.
   pinta com degradê + textura. Modelo: `v3/exemplos/meteoro_scenes.py`.
 - **Começo com ação** (desde 01/12, para segurar quem arrasta): `make_film(..., overlay=True)` — sem cartão parado; o
   1º plano começa em 0 s e o título aparece por cima da ação por `OVERLAY_END` (2 s). A capa continua separada (`thumb`).
+
+## Loop no final + tigre (02/12)
+- `make_film(..., cta_at=<início do "Qual cenário">, cta_end=<início da última frase>)`: o cartão "COMENTA O PRÓXIMO TEMA!"
+  some em `cta_end` e o último plano volta à cena de abertura (loop). Exemplo: `v3/exemplos/tigre_scenes.py`.
+- `art.py` ganhou `tiger_hd(w, cub, pose)` (perfil: stand/crouch/pounce/walk, filhote ou adulto) e `tiger_face(s, snarl, glow_eyes)`
+  (cara de frente), com contorno escuro (`_edge_dark`) e listras que afinam (`_stripe`).
+- Print do comentário: gerado com PIL imitando o card escuro do YouTube (só @ e texto, sem foto) — ver o passo 1 da rotina.

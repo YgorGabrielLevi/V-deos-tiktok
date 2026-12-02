@@ -370,7 +370,7 @@ def find_word(text, occ=0, start=0, prefix=False):
             k += 1
     raise KeyError(text)
 
-def make_film(SHOTS, CTA_WORD, HOOK, END=None, punch=0.08, drift=0.06, cta_at=None, art=None, overlay=False):
+def make_film(SHOTS, CTA_WORD, HOOK, END=None, punch=0.08, drift=0.06, cta_at=None, art=None, overlay=False, cta_end=None):
     """CTA_WORD=None (padrão desde 30/11): o último parágrafo é a pergunta do próximo tema e o cartão
     final mostra COMENTA O PRÓXIMO TEMA!; com uma palavra, mostra o formato antigo COMENTE "PALAVRA"."""
     SHOTS = sorted(SHOTS, key=lambda s: s[0])
@@ -389,7 +389,8 @@ def make_film(SHOTS, CTA_WORD, HOOK, END=None, punch=0.08, drift=0.06, cta_at=No
             z = 1 + drift * clamp((T - t0) / 3) + punch * (1 - ease_out(clamp((T - t0) / 0.22)))
             im = camera(im, z, W / 2, H / 2)
         im.alpha_composite(VIGN)
-        if T >= cta_t - 0.3:
+        in_cta = T >= cta_t - 0.3 and (cta_end is None or T < cta_end)   # cta_end (02/12): o cartão sai e o vídeo fecha o loop
+        if in_cta:
             cta_mascot(im, T, cta_t); cta_card(im, T, cta_t, CTA_WORD)
         if overlay:   # desde 01/12: título por cima da cena, já com ação (o cartão parado fazia a pessoa arrastar)
             if T < OVERLAY_END:
@@ -398,7 +399,7 @@ def make_film(SHOTS, CTA_WORD, HOOK, END=None, punch=0.08, drift=0.06, cta_at=No
                 title_block(im, HOOK, y0=120, sz=118, alpha=k_out, scale=pop)
         elif T < HOOK_END: im = hook(im, T, HOOK, art)
         progress(im, T, END)
-        caption3(im, WORDS, T, hide=((not overlay) and T < HOOK_END - 0.3) or (T > cta_t))
+        caption3(im, WORDS, T, hide=((not overlay) and T < HOOK_END - 0.3) or (T > cta_t and (cta_end is None or T < cta_end)))
         return im.convert("RGB")
     frame.starts = starts; frame.END = END; frame.cta_t = cta_t; frame.overlay = overlay
     return frame
