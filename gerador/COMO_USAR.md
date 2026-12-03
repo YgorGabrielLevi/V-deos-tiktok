@@ -119,3 +119,12 @@ chame `fx.mark("tipo", T)` na cena e trate o tipo em `_sound_core`.
   (ex.: a sala desfocada `casa()` no tigre), mantendo o roxo como cor dominante do canal. Nada de capim feito de riscos:
   para natureza use camadas lisas com textura (`forest_layers` no tigre). Quem sai de uma caixa fica ATRÁS da frente dela
   (`gift_box(..., inside=...)`).
+
+## Chuva (03/12)
+- `art.py` ganhou sprites de chuva: `rain_layer` (3 profundidades rolando), `splashes`, `flood_water` (enchente em numpy:
+  barro/mar/noite, ondulação, reflexo, espuma, anéis dos pingos), `bueiro_hd` + `geyser` (jatos em arco), `house_hd`,
+  `umbrella_hd`, `rain_gauge`, `bottle_hd`, `window_rain` (vidro com gotas escorrendo) e `lightning`. Exemplo: `v3/exemplos/chuva_scenes.py`.
+- Se o áudio passar de 50 s, acelere a narração juntada com `atempo` (ex.: 1,06) e divida os tempos do stt.json pelo mesmo fator antes do align_stt.
+- Se o navegador do app não baixar o mp3 (janela de "Salvar" sem ninguém para clicar): na página do content_url, rode
+  fetch → base64 em `window._b64` e devolva em pedaços de 150 mil caracteres (`window._b64.slice(a, b)`); o resultado grande
+  vai para um arquivo em tool-results, de onde dá para juntar e decodificar com python.

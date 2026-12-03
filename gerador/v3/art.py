@@ -579,3 +579,267 @@ def tiger_face(s=700, snarl=0.0, glow_eyes=False, blink=False):
             g = glow(s * 0.12, (190, 255, 120), 0.7, 1.6); paste_at(out, g, s * (0.5 + sg * 0.14) - g.width / 2, s * 0.45 - g.height / 2)
     if len(_TF) > 60: _TF.clear()
     _TF[key] = out; return out
+
+# ---------- CHUVA (03/12, "E se a chuva não parasse nunca mais?") ----------
+# rain_layer: 3 camadas de pingos com profundidade (perto = longo e borrado, longe = fino), rolando no tempo.
+# flood_water: água de enchente em numpy (barrenta, ondulação, reflexo, espuma na linha d'água, anéis dos pingos).
+# bueiro_hd + geyser: bueiro na guia devolvendo água. house_hd: casinha com textura e janelas acesas.
+# umbrella_hd: guarda-chuva com gomos e luz. rain_gauge: pluviômetro de vidro enchendo. window_rain: vidro com gotas.
+# lightning: raio com galhos + clarão.
+_RAINTEX = {}
+def _rain_tex(layer, ang):
+    key = (layer, ang)
+    if key in _RAINTEX: return _RAINTEX[key]
+    Hh = 1920 * 2; rnd = random.Random(11 + layer)
+    lay = Image.new("L", (1080 + 400, Hh), 0); d = ImageDraw.Draw(lay)
+    n, L, wd, a = ((520, 46, 2, 120), (300, 80, 3, 170), (90, 150, 6, 210))[layer]
+    dx = math.tan(math.radians(ang))
+    for i in range(n):
+        x = rnd.uniform(0, lay.width); y = rnd.uniform(0, Hh - L); l = L * rnd.uniform(0.7, 1.3)
+        d.line([x, y, x + dx * l, y + l], fill=int(a * rnd.uniform(0.6, 1.0)), width=wd)
+    lay = lay.filter(ImageFilter.GaussianBlur((0.6, 0.8, 2.2)[layer]))
+    _RAINTEX[key] = lay; return lay
+
+def rain_layer(im, T, density=1.0, ang=12, col=(205, 220, 255), speed=1.0, layers=(0, 1, 2)):
+    """chuva por cima da cena (3 profundidades). density 0..1.5 controla a opacidade."""
+    W_, H_ = im.size
+    for L in layers:
+        tex = _rain_tex(L, ang); v = (1400, 2300, 3300)[L] * speed
+        off = int(T * v) % (tex.height // 2)
+        xo = int(math.tan(math.radians(ang)) * T * v) % 200
+        a = tex.crop((xo, tex.height // 2 - off, xo + W_, tex.height // 2 - off + H_))
+        a = a.point(lambda q, k=density: int(min(255, q * k)))
+        lay = Image.new("RGBA", (W_, H_), col + (0,)); lay.putalpha(a)
+        im.alpha_composite(lay)
+
+def splashes(im, T, y0, y1, n=40, seed=3, col=(220, 235, 255)):
+    """coroinhas de pingo batendo no chão/na água entre y0 e y1."""
+    rnd = random.Random(seed); d = ImageDraw.Draw(im)
+    for j in range(n):
+        per = rnd.uniform(0.35, 0.7); ph = (T / per + rnd.random()) % 1
+        cyc = int(T / per + rnd.random())
+        r2 = random.Random(seed * 1000 + j * 31 + cyc)
+        x = r2.uniform(0, im.width); y = r2.uniform(y0, y1); s = 0.5 + (y - y0) / max(1, y1 - y0)
+        rw = (8 + 34 * ph) * s; rh = rw * 0.3; a = int(200 * (1 - ph))
+        d.ellipse([x - rw, y - rh, x + rw, y + rh], outline=col + (a,), width=max(1, int(2 * s)))
+        if ph < 0.4:
+            for k in (-1, 0, 1):
+                hx = x + k * 10 * s * ph * 4; hy = y - 26 * s * math.sin(ph / 0.4 * math.pi)
+                d.ellipse([hx - 3 * s, hy - 3 * s, hx + 3 * s, hy + 3 * s], fill=col + (a,))
+
+_FW = fbm(256, 512, 5, 77, base=8)
+def flood_water(im, T, level, tint="mud", x0=0, x1=None, rings=True, bob=12):
+    """água de enchente do y=level até o fim; superfície ondulando, faixas de reflexo, espuma na borda."""
+    W_, H_ = im.size; x1 = W_ if x1 is None else x1
+    level = int(level)
+    if level >= H_: return
+    hh = H_ - level + 40; top = level - 40
+    yy, xx = np.mgrid[0:hh, x0:x1].astype(np.float32)
+    surf = 40 + bob * np.sin(xx[0] / 90 + T * 2.4) + 6 * np.sin(xx[0] / 31 - T * 3.7)
+    depth = yy - surf[None, :]
+    persp = np.clip(depth / 700, 0, 1)
+    n = _FW[((yy * (0.25 + 0.6 * persp) + T * 18).astype(np.int32)) % 256, ((xx * 0.5 + T * 25 * (1 - persp)).astype(np.int32)) % 512]
+    stops = {"mud": [(0, (190, 150, 95)), (0.35, (140, 105, 65)), (1, (60, 45, 35))],
+             "sea": [(0, (120, 190, 200)), (0.35, (40, 110, 140)), (1, (10, 35, 60))],
+             "night": [(0, (110, 100, 140)), (0.35, (60, 55, 90)), (1, (20, 18, 35))]}[tint]
+    col = colormap(persp, stops)
+    band = np.sin(yy * (0.09 - 0.05 * persp) + n * 6 - T * 2.0)
+    col *= (0.82 + 0.25 * n + 0.08 * band)[..., None]
+    glint = np.clip((band - 0.86) * 7, 0, 1) * np.clip(1 - persp * 1.4, 0, 1)
+    col = col * (1 - 0.6 * glint[..., None]) + np.array([235, 240, 255]) * 0.6 * glint[..., None]
+    foam = np.clip(1 - np.abs(depth) / (7 + 9 * n), 0, 1) * (depth > -4)
+    col = col * (1 - foam[..., None]) + np.array([235, 230, 215]) * foam[..., None]
+    a = np.clip(depth + 2, 0, 1)
+    img = Image.fromarray(np.dstack([np.clip(col, 0, 255), a * 255]).astype(np.uint8), "RGBA")
+    im.alpha_composite(img, (x0, top))
+    if rings:
+        rnd = random.Random(9); d = ImageDraw.Draw(im)
+        for j in range(26):
+            per = rnd.uniform(0.6, 1.1); ph = (T / per + rnd.random()) % 1
+            r2 = random.Random(j * 77 + int(T / per + rnd.random()))
+            x = r2.uniform(x0, x1); yrel = r2.uniform(60, hh - 20); y = top + yrel
+            s = 0.4 + 1.2 * min(1, yrel / 700)
+            rw = (6 + 40 * ph) * s
+            d.ellipse([x - rw, y - rw * 0.28, x + rw, y + rw * 0.28], outline=(235, 240, 255, int(150 * (1 - ph))), width=max(1, int(2 * s)))
+
+_BUE = {}
+def bueiro_hd(s=1.0):
+    """bueiro de guia (boca de lobo) visto de frente: concreto com textura, boca escura e grade de ferro."""
+    if s in _BUE: return _BUE[s]
+    w, h = int(760 * s), int(330 * s)
+    def draw(dd, lay, k):
+        S = s * k
+        dd.rounded_rectangle([0, 0, w * k, h * k], int(22 * S), fill=(255, 255, 255, 255))
+    m = ss(w, h, draw).getchannel("A")
+    spr = shade_mask(m, (175, 170, 175), (120, 115, 125), seed=5, tex=0.35)
+    d = ImageDraw.Draw(spr)
+    d.rounded_rectangle([60 * s, 110 * s, w - 60 * s, h - 60 * s], int(18 * s), fill=(18, 14, 22))
+    for j in range(11):
+        x = 90 * s + j * (w - 180 * s) / 10
+        d.rounded_rectangle([x - 9 * s, 104 * s, x + 9 * s, h - 54 * s], int(6 * s), fill=(70, 62, 70), outline=(30, 25, 30), width=max(1, int(3 * s)))
+        d.line([x - 4 * s, 112 * s, x - 4 * s, h - 64 * s], fill=(130, 120, 125), width=max(1, int(3 * s)))
+    d.rectangle([0, 0, w, 26 * s], fill=(205, 200, 205))
+    spr.alpha_composite(_edge_dark(m, max(3, int(5 * s)), (50, 45, 55)))
+    _BUE[s] = spr; return spr
+
+def geyser(im, T, x, y, w=420, hgt=520, strength=1.0, seed=4):
+    """água jorrando do bueiro: jatos em arco (tubos que afinam, com miolo claro), spray em parábola e névoa."""
+    rnd = random.Random(seed); H_ = hgt * strength
+    lay = Image.new("RGBA", im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    for j in range(13):
+        sx = x + (j - 6) * w / 15
+        lean = (j - 6) / 6 * w * (0.9 + 0.2 * math.sin(T * 3 + j))
+        hh = H_ * (0.6 + 0.4 * abs(math.sin(T * 4 + j * 1.3))) * (1 - 0.35 * abs(j - 6) / 6)
+        pts = curve((sx, y), (sx + lean * 0.25, y - hh * 1.5), (sx + lean, y - hh * 0.15), 160)
+        tube(d, pts, w / 26, w / 60, (150, 195, 235, 200))
+        tube(d, pts[:112], w / 60, w / 120, (235, 245, 255, 230))
+    lay = lay.filter(ImageFilter.GaussianBlur(2.5)); im.alpha_composite(lay)
+    d = ImageDraw.Draw(im)
+    for j in range(120):
+        ph = (T * rnd.uniform(0.9, 1.6) + rnd.random()) % 1
+        vx = rnd.uniform(-1, 1) * w * 1.1; vy = H_ * rnd.uniform(0.6, 1.3)
+        px = x + vx * ph; py = y - vy * 2.2 * ph + vy * 2.2 * ph * ph
+        r = rnd.uniform(3, 9) * (1 - 0.5 * ph)
+        d.ellipse([px - r, py - r * 1.3, px + r, py + r * 1.3], fill=(225, 240, 255, int(230 * (1 - ph * 0.7))))
+    paste_at(im, glow(int(w * 0.7), (220, 235, 255), 0.3, 1.5), x, y - H_ * 0.2)
+
+_BOT = {}
+def bottle_hd(s=1.0):
+    """garrafa PET de 1 litro (vidro claro, gargalo, tampa, rótulo) — só o casco; a água é desenhada por fora."""
+    if s in _BOT: return _BOT[s]
+    w, h = int(180 * s), int(470 * s)
+    def draw(dd, lay, k):
+        S = s * k
+        dd.rounded_rectangle([10 * S, 150 * S, 170 * S, 465 * S], int(45 * S), fill=(255, 255, 255, 255))
+        dd.polygon([(30 * S, 170 * S), (150 * S, 170 * S), (115 * S, 70 * S), (65 * S, 70 * S)], fill=(255, 255, 255, 255))
+        dd.rectangle([65 * S, 40 * S, 115 * S, 80 * S], fill=(255, 255, 255, 255))
+    m = ss(w, h, draw).getchannel("A")
+    spr = Image.new("RGBA", (w, h), (215, 235, 255, 0)); spr.putalpha(m.point(lambda v: int(v * 0.35)))
+    spr.alpha_composite(_edge_dark(m, max(3, int(6 * s)), (235, 245, 255)))
+    d = ImageDraw.Draw(spr)
+    d.rounded_rectangle([60 * s, 0, 120 * s, 45 * s], int(8 * s), fill=(230, 70, 80))
+    d.rectangle([12 * s, 250 * s, 168 * s, 320 * s], fill=(255, 210, 60, 230))
+    d.rectangle([30 * s, 170 * s, 44 * s, 440 * s], fill=(255, 255, 255, 120))
+    _BOT[s] = spr; return spr
+
+_HOUSE = {}
+def house_hd(w=360, h=420, seed=1, night=True, wall=None):
+    """casinha: parede com textura, telhado de telha, porta, janelas acesas (silhueta lisa, contorno escuro)."""
+    key = (w, h, seed, night, wall)
+    if key in _HOUSE: return _HOUSE[key]
+    rnd = random.Random(seed)
+    roof_h = h * 0.32
+    def body(dd, lay, k):
+        dd.rectangle([w * 0.06 * k, roof_h * k, w * 0.94 * k, h * k], fill=(255, 255, 255, 255))
+    def roof(dd, lay, k):
+        dd.polygon([(0, roof_h * k + 4 * k), (w * 0.5 * k, 0), (w * k, roof_h * k + 4 * k)], fill=(255, 255, 255, 255))
+    wc = wall or [(235, 200, 150), (200, 220, 230), (240, 170, 160), (210, 230, 180)][seed % 4]
+    if night: wc = tuple(int(v * 0.55) for v in wc)
+    mb = ss(w, h, body).getchannel("A"); mr = ss(w, h, roof).getchannel("A")
+    spr = shade_mask(mb, wc, tuple(int(v * 0.75) for v in wc), seed=seed, tex=0.3)
+    rc = (170, 70, 55) if not night else (90, 40, 45)
+    r = shade_mask(mr, rc, tuple(int(v * 0.7) for v in rc), seed=seed + 9, tex=0.4)
+    dr = ImageDraw.Draw(r)
+    for j in range(1, 5):                                              # fiadas de telha
+        yj = roof_h * j / 5; half = w * 0.5 * yj / roof_h
+        dr.line([w * 0.5 - half, yj, w * 0.5 + half, yj], fill=tuple(int(v * 0.6) for v in rc) + (200,), width=3)
+    spr.alpha_composite(r)
+    d = ImageDraw.Draw(spr)
+    lit = (255, 215, 120) if night else (170, 210, 240)
+    for j, wx in enumerate((0.22, 0.62)):
+        x0, y0 = w * wx, roof_h + h * 0.12
+        on = night and rnd.random() < 0.8
+        d.rounded_rectangle([x0, y0, x0 + w * 0.2, y0 + h * 0.2], 6, fill=lit if (on or not night) else (40, 40, 60), outline=(60, 45, 40), width=5)
+        d.line([x0 + w * 0.1, y0, x0 + w * 0.1, y0 + h * 0.2], fill=(60, 45, 40), width=4)
+    d.rounded_rectangle([w * 0.4, h * 0.66, w * 0.58, h], 8, fill=(110, 65, 45) if not night else (55, 35, 30))
+    full = Image.fromarray(np.maximum(np.asarray(mb), np.asarray(mr)))
+    spr.alpha_composite(_edge_dark(full, 4, (35, 25, 30)))
+    _HOUSE[key] = spr; return spr
+
+_UMB = {}
+def umbrella_hd(s=400, col=(230, 60, 90), ang=0):
+    """guarda-chuva aberto: gomos com luz e sombra, borda recortada, cabo em J."""
+    key = (s, col, ang)
+    if key in _UMB: return _UMB[key]
+    w, h = s, int(s * 1.05)
+    def canopy(dd, lay, k):
+        S = k; cx, cy, R = w * S / 2, h * 0.36 * S, w * 0.48 * S
+        dd.pieslice([cx - R, cy - R * 0.8, cx + R, cy + R * 0.8], 180, 360, fill=(255, 255, 255, 255))
+        for j in range(6):                                              # borda em arcos (gomos)
+            x0 = cx - R + j * 2 * R / 6
+            dd.ellipse([x0, cy - R * 0.08, x0 + 2 * R / 6, cy + R * 0.12], fill=(255, 255, 255, 255))
+    m = ss(w, h, canopy).getchannel("A")
+    spr = shade_mask(m, tuple(min(255, int(v * 1.15)) for v in col), tuple(int(v * 0.6) for v in col), seed=3, tex=0.15)
+    d = ImageDraw.Draw(spr); cx, cy, R = w / 2, h * 0.36, w * 0.48
+    for j in range(1, 6):                                               # costuras dos gomos
+        x = cx - R + j * 2 * R / 6
+        d.line(curve((cx, cy - R * 0.8), ((cx + x) / 2, cy - R * 0.45), (x, cy + R * 0.03), 20), fill=tuple(int(v * 0.55) for v in col) + (255,), width=max(2, s // 120))
+    for j in range(0, 6, 2):                                            # gomos claros alternados
+        pass
+    hl = Image.new("L", spr.size, 0); ImageDraw.Draw(hl).ellipse([cx - R * 0.7, cy - R * 0.75, cx - R * 0.05, cy - R * 0.25], fill=90)
+    hl = hl.filter(ImageFilter.GaussianBlur(s / 25))
+    shine = Image.new("RGBA", spr.size, (255, 255, 255, 0)); shine.putalpha(Image.fromarray(np.minimum(np.asarray(hl), np.asarray(m))))
+    spr.alpha_composite(shine)
+    spr.alpha_composite(_edge_dark(m, max(3, s // 90), tuple(int(v * 0.35) for v in col)))
+    def handle(dd, lay, k):
+        S = k
+        dd.line([cx * S, (cy - R * 0.8) * S, cx * S, h * 0.9 * S], fill=(60, 50, 55, 255), width=int(max(3, s / 45) * S))
+        dd.arc([(cx - s * 0.1) * S, (h * 0.82) * S, cx * S + 2, (h * 0.98) * S], 0, 180, fill=(60, 50, 55, 255), width=int(max(3, s / 40) * S))
+        dd.ellipse([(cx - s * 0.02) * S, (cy - R * 0.86) * S, (cx + s * 0.02) * S, (cy - R * 0.78) * S], fill=(60, 50, 55, 255))
+    hd = ss(w, h, handle); hd.alpha_composite(spr); spr = hd
+    if ang: spr = spr.rotate(ang, resample=Image.BICUBIC, expand=True)
+    _UMB[key] = spr; return spr
+
+def rain_gauge(im, T, x, yb, hpx, frac, w=150, label_every=None):
+    """pluviômetro de vidro: tubo com reflexo, régua de 0 a hpx, água subindo até frac (0..1) com menisco."""
+    d = ImageDraw.Draw(im)
+    glass = Image.new("RGBA", (w + 40, hpx + 80), (0, 0, 0, 0)); dg = ImageDraw.Draw(glass)
+    dg.rounded_rectangle([20, 40, 20 + w, 40 + hpx], 30, fill=(200, 230, 255, 45), outline=(230, 245, 255, 220), width=6)
+    dg.polygon([(0, 0), (w + 40, 0), (20 + w - 8, 40), (28, 40)], fill=(200, 230, 255, 120))
+    hw = int(hpx * clamp01(frac))
+    if hw > 0:
+        wat = Image.new("RGBA", (w - 12, hw), (0, 0, 0, 0)); dw = ImageDraw.Draw(wat)
+        for yv in range(hw):
+            t = yv / max(1, hw); dw.line([0, yv, w - 12, yv], fill=(int(70 + 60 * (1 - t)), int(150 + 50 * (1 - t)), 255, 220))
+        glass.alpha_composite(wat, (26, 40 + hpx - hw - 6 if hw < hpx - 6 else 40))
+        yy = 40 + hpx - hw - 6
+        dg.ellipse([26, yy - 8, 26 + w - 12, yy + 8], fill=(190, 230, 255, 240))
+        rnd = random.Random(int(T * 6))
+        for j in range(6):                                              # bolhinhas
+            bx = 40 + rnd.uniform(0, w - 40); by = yy + 20 + ((T * 160 + j * 97) % max(1, hw - 20))
+            dg.ellipse([bx - 5, by - 5, bx + 5, by + 5], outline=(230, 245, 255, 180), width=2)
+    dg.rectangle([34, 60, 44, 40 + hpx - 20], fill=(255, 255, 255, 90))      # reflexo
+    im.alpha_composite(glass, (int(x - w / 2 - 20), int(yb - hpx - 40)))
+
+def clamp01(v): return max(0.0, min(1.0, v))
+
+def window_rain(w, h, T, seed=2):
+    """vidro molhado: gotas paradas + gotas escorrendo com rastro, com brilho (camada RGBA w x h)."""
+    lay = Image.new("RGBA", (w, h), (0, 0, 0, 0)); d = ImageDraw.Draw(lay); rnd = random.Random(seed)
+    for j in range(90):
+        x, y, r = rnd.uniform(0, w), rnd.uniform(0, h), rnd.uniform(3, 9)
+        d.ellipse([x - r, y - r * 1.2, x + r, y + r * 1.2], fill=(220, 235, 255, 70)); d.ellipse([x - r * 0.4, y - r * 0.7, x, y - r * 0.2], fill=(255, 255, 255, 160))
+    for j in range(14):
+        x = rnd.uniform(10, w - 10); sp = rnd.uniform(120, 320); y0 = rnd.uniform(-h, h)
+        y = (y0 + T * sp) % (h + 200) - 100; r = rnd.uniform(7, 13)
+        d.line([x, y - rnd.uniform(80, 260), x + 3 * math.sin(y / 30), y], fill=(210, 230, 255, 70), width=int(r * 0.8))
+        d.ellipse([x - r, y - r * 1.3, x + r, y + r * 1.3], fill=(225, 240, 255, 150)); d.ellipse([x - r * 0.45, y - r * 0.8, x, y - r * 0.2], fill=(255, 255, 255, 230))
+    return lay
+
+def lightning(im, T, t_flash, x, y0=0, y1=900, seed=1, dur=0.35):
+    """raio com galhos e clarão; aparece em t_flash e some em dur s."""
+    k = T - t_flash
+    if not (0 <= k <= dur): return 0.0
+    a = (1 - k / dur) ** 1.5 * (0.6 + 0.4 * (int(k * 30) % 2))
+    im.alpha_composite(Image.new("RGBA", im.size, (220, 210, 255, int(110 * a))))
+    rnd = random.Random(seed); lay = Image.new("RGBA", im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    def bolt(xa, ya, yb, wd, depth):
+        px, py = xa, ya
+        while py < yb:
+            nx, ny = px + rnd.uniform(-60, 60), py + rnd.uniform(40, 90)
+            d.line([px, py, nx, ny], fill=(250, 245, 255, int(255 * a)), width=wd)
+            if depth < 2 and rnd.random() < 0.18: bolt(nx, ny, ny + rnd.uniform(120, 300), max(2, wd // 2), depth + 1)
+            px, py = nx, ny
+    bolt(x, y0, y1, 9, 0)
+    glow_l = lay.filter(ImageFilter.GaussianBlur(14)); im.alpha_composite(glow_l); im.alpha_composite(glow_l); im.alpha_composite(lay)
+    return a
