@@ -843,3 +843,66 @@ def lightning(im, T, t_flash, x, y0=0, y1=900, seed=1, dur=0.35):
     bolt(x, y0, y1, 9, 0)
     glow_l = lay.filter(ImageFilter.GaussianBlur(14)); im.alpha_composite(glow_l); im.alpha_composite(glow_l); im.alpha_composite(lay)
     return a
+
+# ---------- AVIÃO (04/12, pedido do @itsareprime) ----------
+_AP = {}
+def airliner_hd(w=800, flip=False, lights=False):
+    """jato comercial de lado (nariz para a direita), com faixa nas cores do canal, janelas e turbina.
+    lights=True liga as luzes de navegação (cena noturna)."""
+    key = (int(w), flip, lights)
+    if key in _AP: return _AP[key]
+    CW, CH = 1000, 380; h = int(w * CH / CW); K = 3
+    def mk(fn):
+        lay = Image.new("RGBA", (w * K, h * K), (0, 0, 0, 0)); fn(ImageDraw.Draw(lay), w * K / CW)
+        return lay.resize((w, h), Image.LANCZOS)
+    F = (255, 255, 255, 255)
+    def body(d, S):
+        P = lambda x, y: (x * S, y * S)
+        d.rounded_rectangle([*P(90, 150), *P(860, 250)], int(50 * S), fill=F)            # fuselagem
+        d.rectangle([*P(400, 150), *P(880, 250)], fill=F)
+        d.pieslice([*P(780, 150), *P(990, 250)], 270, 90, fill=F)                          # nariz
+        d.polygon([P(90, 200), P(150, 150), P(60, 40), P(20, 40), P(60, 200)], fill=F)      # leme
+    def far(d, S):
+        P = lambda x, y: (x * S, y * S)
+        d.polygon([P(420, 190), P(560, 190), P(430, 110), P(390, 110)], fill=F)            # asa de trás
+        d.polygon([P(120, 175), P(190, 175), P(120, 130), P(100, 130)], fill=F)            # estabilizador de trás
+    def near(d, S):
+        P = lambda x, y: (x * S, y * S)
+        d.polygon([P(400, 215), P(580, 215), P(420, 345), P(360, 345)], fill=F)            # asa da frente
+        d.rounded_rectangle([*P(440, 250), *P(580, 300)], int(24 * S), fill=F)              # turbina
+        d.polygon([P(110, 215), P(200, 215), P(120, 270), P(90, 270)], fill=F)             # estabilizador
+    def detail(d, S):
+        P = lambda x, y: (x * S, y * S)
+        d.rounded_rectangle([*P(100, 210), *P(930, 226)], int(8 * S), fill=(110, 50, 190, 255))   # faixa roxa
+        d.rounded_rectangle([*P(100, 228), *P(900, 236)], int(4 * S), fill=(255, 210, 40, 255))   # faixa amarela
+        for i in range(24):
+            x = 230 + i * 26; d.rounded_rectangle([*P(x, 172), *P(x + 12, 188)], int(5 * S), fill=(40, 60, 90, 255))
+        d.polygon([P(918, 170), P(958, 178), P(966, 192), P(915, 190)], fill=(40, 60, 90, 255))  # cabine
+        d.polygon([P(30, 50), P(70, 50), P(120, 150), P(90, 150)], fill=(110, 50, 190, 255))    # leme roxo
+        d.ellipse([*P(565, 255), *P(590, 295)], fill=(40, 40, 50, 255))                          # boca da turbina
+    fm = mk(far).getchannel("A"); bm = mk(body).getchannel("A"); nm = mk(near).getchannel("A")
+    out = shade_mask(fm, (170, 175, 190), (120, 125, 140), seed=2, tex=0.1)
+    out.alpha_composite(_edge_dark(fm, w / 300, (40, 40, 60)))
+    bl = shade_mask(bm, (252, 252, 255), (190, 195, 210), seed=3, tex=0.08)
+    bl.alpha_composite(_clip(mk(detail), bm))
+    bl.alpha_composite(_edge_dark(bm, w / 260, (40, 40, 60)))
+    out.alpha_composite(bl)
+    nl = shade_mask(nm, (225, 228, 238), (160, 165, 180), seed=4, tex=0.08)
+    nd = mk(detail); nl.alpha_composite(_clip(nd, nm))
+    nl.alpha_composite(_edge_dark(nm, w / 260, (40, 40, 60)))
+    out.alpha_composite(nl)
+    if lights:
+        for (x, y, c) in ((365, 340, (255, 60, 60)), (50, 40, (255, 255, 255)), (500, 150, (255, 60, 60))):
+            g = glow(w * 0.03, c, 0.9, 1.5); paste_at(out, g, x * w / CW - g.width / 2, y * w / CW - g.height / 2)
+    if flip: out = out.transpose(Image.FLIP_LEFT_RIGHT)
+    if len(_AP) > 60: _AP.clear()
+    _AP[key] = out; return out
+
+def contrail(im, x0, y0, x1, y1, alpha=1.0, width=14, T=0.0):
+    """trilha branca de condensação (afina e se espalha para trás)."""
+    n = 40; lay = Image.new("RGBA", im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    for i in range(n):
+        t = i / (n - 1); x = x0 + (x1 - x0) * t; y = y0 + (y1 - y0) * t + 6 * math.sin(t * 9 + T)
+        r = width * (0.4 + 1.6 * t); a = int(200 * alpha * (1 - t) ** 0.7)
+        d.ellipse([x - r, y - r * 0.6, x + r, y + r * 0.6], fill=(255, 255, 255, a))
+    im.alpha_composite(lay.filter(ImageFilter.GaussianBlur(4)))
